@@ -42,13 +42,51 @@ pub fn seal_secret_for_github(repo_public_key_b64: &str, secret: &str) -> Result
     let pk_bytes: [u8; 32] = pk_bytes
         .try_into()
         .map_err(|v: Vec<u8>| anyhow!("repository public key had unexpected length: {}", v.len()))?;
-    let public_key = crypto_box::PublicKey::from_bytes(pk_bytes);
+    let mut ephemeral = [0u8; 32];
+    rand::fill(&mut ephemeral);
+    Ok(B64.encode(seal(&pk_bytes, ephemeral, secret.as_bytes())?))
+}
 
-    let sealed = public_key
-        .seal(&mut crypto_box::aead::OsRng, secret.as_bytes())
+/// libsodium `crypto_box_seal`: an ephemeral X25519 key, the nonce
+/// blake2b-24(ephemeral_pk || recipient_pk), and XSalsa20-Poly1305 under
+/// HSalsa20(shared secret). Output: ephemeral_pk || tag || ciphertext.
+fn seal(recipient: &[u8; 32], ephemeral_secret: [u8; 32], msg: &[u8]) -> Result<Vec<u8>> {
+    use crypto_secretbox::aead::{Aead, KeyInit};
+    use x25519_dalek::{PublicKey, StaticSecret};
+
+    let esk = StaticSecret::from(ephemeral_secret);
+    let epk = PublicKey::from(&esk);
+    let rpk = PublicKey::from(*recipient);
+    let key = box_key(&esk, &rpk);
+    let nonce = sealed_box_nonce(epk.as_bytes(), recipient);
+    let ct = crypto_secretbox::XSalsa20Poly1305::new(&key)
+        .encrypt(&nonce, msg)
         .map_err(|e| anyhow!("failed to seal secret: {}", e))?;
+    let mut out = Vec::with_capacity(32 + ct.len());
+    out.extend_from_slice(epk.as_bytes());
+    out.extend_from_slice(&ct);
+    Ok(out)
+}
 
-    Ok(B64.encode(sealed))
+/// `crypto_box_beforenm`: HSalsa20 over the X25519 shared secret.
+fn box_key(
+    secret: &x25519_dalek::StaticSecret,
+    public: &x25519_dalek::PublicKey,
+) -> crypto_secretbox::Key {
+    use salsa20::cipher::{consts::U10, generic_array::GenericArray};
+    let shared = secret.diffie_hellman(public);
+    salsa20::hsalsa::<U10>(
+        GenericArray::from_slice(shared.as_bytes()),
+        &GenericArray::default(),
+    )
+}
+
+fn sealed_box_nonce(epk: &[u8; 32], recipient: &[u8; 32]) -> crypto_secretbox::Nonce {
+    use blake2::digest::{consts::U24, Digest};
+    let mut h = blake2::Blake2b::<U24>::new();
+    h.update(epk);
+    h.update(recipient);
+    h.finalize()
 }
 
 #[derive(serde::Deserialize)]
@@ -330,17 +368,42 @@ pub async fn token_identity(token: &str) -> Result<TokenIdentity> {
 mod tests {
     use super::*;
 
+    /// `crypto_box_seal_open`, to check the output.
+    fn unseal(recipient_secret: [u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
+        use crypto_secretbox::aead::{Aead, KeyInit};
+        use x25519_dalek::{PublicKey, StaticSecret};
+        let sk = StaticSecret::from(recipient_secret);
+        let pk = PublicKey::from(&sk);
+        let epk: [u8; 32] = sealed.get(..32)?.try_into().ok()?;
+        let key = box_key(&sk, &PublicKey::from(epk));
+        let nonce = sealed_box_nonce(&epk, pk.as_bytes());
+        crypto_secretbox::XSalsa20Poly1305::new(&key)
+            .decrypt(&nonce, &sealed[32..])
+            .ok()
+    }
+
+    #[test]
+    fn opens_a_sealed_box_made_by_crypto_box() {
+        // Made with the crypto_box 0.9 crate this replaced, for the secret
+        // key [7; 32]: proves the format matches libsodium's.
+        let sealed = B64
+            .decode("XgKqVDViQ0Iqmo2WBf6t0N49ti5LmYSFlc0e4p4ejjRAJ3s+3c6XCQW7sg2CdpR/GrnFLZj5CQ==")
+            .unwrap();
+        assert_eq!(unseal([7u8; 32], &sealed).unwrap(), b"hunter2");
+        let pk = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([7u8; 32]));
+        assert_eq!(B64.encode(pk.as_bytes()), "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ+xnTzf3/pe20=");
+    }
+
     #[test]
     fn seal_secret_roundtrip() {
-        use crypto_box::{aead::OsRng, SecretKey};
-        let sk = SecretKey::generate(&mut OsRng);
-        let pk_b64 = base64::engine::general_purpose::STANDARD.encode(sk.public_key().as_bytes());
-        let sealed = seal_secret_for_github(&pk_b64, "hunter2").unwrap();
-        let sealed_bytes = base64::engine::general_purpose::STANDARD
-            .decode(sealed)
-            .unwrap();
-        let opened = sk.unseal(&sealed_bytes).unwrap();
-        assert_eq!(opened, b"hunter2");
+        let pk = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([9u8; 32]));
+        let sealed = seal_secret_for_github(&B64.encode(pk.as_bytes()), "hunter2").unwrap();
+        let sealed = B64.decode(sealed).unwrap();
+        assert_eq!(sealed.len(), 32 + 16 + 7);
+        assert_eq!(unseal([9u8; 32], &sealed).unwrap(), b"hunter2");
+        assert!(unseal([8u8; 32], &sealed).is_none(), "wrong key must not open it");
+        assert!(seal_secret_for_github("not base64!", "x").is_err());
+        assert!(seal_secret_for_github(&B64.encode([1u8; 31]), "x").is_err());
     }
 }
 
