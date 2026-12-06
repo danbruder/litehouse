@@ -11,6 +11,7 @@ import { ConfirmButton } from "../components/ConfirmButton";
 import { ErrorNote } from "../components/ErrorNote";
 import { ResourceStats } from "../components/ResourceStats";
 import { LogTerminal } from "../components/LogTerminal";
+import { AppBackups } from "../components/AppBackups";
 import {
   CopyButton,
   Fact,
@@ -26,8 +27,8 @@ import {
   Tabs,
 } from "../components/ui";
 
-type Tab = "overview" | "deploys" | "logs" | "settings";
-const TABS: Tab[] = ["overview", "deploys", "logs", "settings"];
+type Tab = "overview" | "deploys" | "logs" | "backups" | "settings";
+const TABS: Tab[] = ["overview", "deploys", "logs", "backups", "settings"];
 
 const formRow = "flex flex-col gap-2 sm:flex-row sm:items-center";
 
@@ -671,6 +672,7 @@ export function AppDetail() {
                 badge: deploying ? <StatusDot state="in_progress" /> : undefined,
               },
               { id: "logs", label: "Logs" },
+              { id: "backups", label: "Backups" },
               { id: "settings", label: "Settings" },
             ]}
           />
@@ -698,6 +700,8 @@ export function AppDetail() {
           )}
 
           {tab === "logs" && <LogTerminal appName={name} />}
+
+          {tab === "backups" && <AppBackups app={summary} />}
 
           {tab === "settings" && (
             <>

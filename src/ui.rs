@@ -178,7 +178,7 @@ async fn serve_spa_css() -> impl IntoResponse {
 /// the CLI uses (`src/api.rs`), authenticated with the same
 /// `litehouse_token` cookie this handler is already gated behind, plus a
 /// handful of SPA-only endpoints (`/api/apps/summary`,
-/// `/api/apps/:name/summary`, `/api/apps/:name/metrics`,
+/// `/api/apps/:name/summary`, `/api/apps/:name/metrics`, `/api/apps/:name/backups`, `/api/apps/:name/rollback`,
 /// `/api/apps/:name/restart`, `/api/backups/catalog`,
 /// `/api/metrics/server`, `/api/server/info`, `/api/server/health`).
 async fn spa_shell() -> impl IntoResponse {
