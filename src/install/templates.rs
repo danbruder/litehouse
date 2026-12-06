@@ -135,7 +135,8 @@ WantedBy=timers.target
 
 /// systemd service unit for the weekly host reboot. Safe because every
 /// container (litehouse-server, caddy, and every app) runs with
-/// --restart=unless-stopped/always, so a reboot is self-healing. See
+/// --restart=unless-stopped, so a reboot is self-healing (and an app the
+/// operator stopped stays stopped). See
 /// docs/superpowers/specs/2026-07-16-server-hardening-design.md §3.
 pub fn weekly_reboot_service() -> &'static str {
     r#"[Unit]
