@@ -139,6 +139,19 @@ pub fn create_ui_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/assets/styles.css", get(serve_styles))
         .route("/assets/app.js", get(serve_app_js))
         .route("/assets/app.css", get(serve_app_css))
+        // Icons and the web app manifest are public: browsers (and iOS's
+        // "Add to Home Screen") fetch them without cookies.
+        .route("/favicon.svg", get(serve_favicon_svg))
+        .route("/favicon-32.png", get(|| png(FAVICON_32)))
+        .route("/favicon.ico", get(|| png(FAVICON_32)))
+        .route("/apple-touch-icon.png", get(|| png(APPLE_TOUCH_ICON)))
+        .route(
+            "/apple-touch-icon-precomposed.png",
+            get(|| png(APPLE_TOUCH_ICON)),
+        )
+        .route("/assets/icon-192.png", get(|| png(ICON_192)))
+        .route("/assets/icon-512.png", get(|| png(ICON_512)))
+        .route("/manifest.webmanifest", get(serve_manifest))
         .with_state(state.clone());
 
     Router::new().merge(protected).merge(public)
@@ -190,6 +203,60 @@ async fn serve_app_js(headers: HeaderMap) -> Response {
     }
 }
 
+// The lighthouse icon. Sources are `ui/icons/icon.svg` (full-bleed, for home
+// screens) and `ui/icons/favicon.svg` (a simpler rounded tile for tabs); the
+// PNGs are rendered from them by `scripts/render-icons.js` and committed.
+// The full-bleed PNGs are opaque: iOS fills transparent pixels with black.
+const APPLE_TOUCH_ICON: &[u8] = include_bytes!("ui/icons/apple-touch-icon.png");
+const ICON_192: &[u8] = include_bytes!("ui/icons/icon-192.png");
+const ICON_512: &[u8] = include_bytes!("ui/icons/icon-512.png");
+const FAVICON_32: &[u8] = include_bytes!("ui/icons/favicon-32.png");
+
+async fn png(bytes: &'static [u8]) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+async fn serve_favicon_svg() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        include_str!("ui/icons/favicon.svg"),
+    )
+}
+
+/// Lets Android/Chrome install the dashboard like an app (iOS reads the
+/// `apple-*` tags in the shell instead). The icons are full-bleed with the
+/// lighthouse inside the maskable safe zone, so one image serves both.
+async fn serve_manifest() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/manifest+json")],
+        r##"{
+  "name": "litehouse",
+  "short_name": "litehouse",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0d12",
+  "theme_color": "#f4f2ed",
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
+"##,
+    )
+}
+
 async fn serve_app_css() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css")],
@@ -219,7 +286,10 @@ const SPA_SHELL: &str = r##"<!doctype html>
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="litehouse">
   <title>litehouse</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><polygon points=%2256,27 96,12 96,40%22 fill=%22%23f2b331%22/><polygon points=%2230,94 70,94 62,86 38,86%22 fill=%22%235b6470%22/><polygon points=%2240,86 60,86 56,38 44,38%22 fill=%22%23f5f2ea%22/><polygon points=%2242.6,68 57.4,68 56.4,56 43.6,56%22 fill=%22%23d9534a%22/><rect x=%2241%22 y=%2234%22 width=%2218%22 height=%224%22 fill=%22%2339414c%22/><rect x=%2244%22 y=%2224%22 width=%2212%22 height=%2210%22 fill=%22%23f2b331%22/><polygon points=%2242,24 58,24 50,15%22 fill=%22%23d9534a%22/></svg>">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Figtree:wght@400..800&display=swap" rel="stylesheet">
@@ -548,6 +618,39 @@ mod tests {
             assert!(body.contains("Elm.Main.init"), "uri: {uri}");
             assert!(body.contains("/assets/app.js"), "uri: {uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn icons_and_manifest_are_public() {
+        let state = test_state().await;
+        for (uri, ty) in [
+            ("/apple-touch-icon.png", "image/png"),
+            ("/favicon.svg", "image/svg+xml"),
+            ("/favicon-32.png", "image/png"),
+            ("/assets/icon-512.png", "image/png"),
+            ("/manifest.webmanifest", "application/manifest+json"),
+        ] {
+            let resp = get(create_ui_router(state.clone()), uri, None).await;
+            assert_eq!(resp.status(), StatusCode::OK, "{uri}");
+            assert_eq!(resp.headers()[header::CONTENT_TYPE], ty, "{uri}");
+        }
+        // The manifest is valid JSON, and the home-screen icon is opaque
+        // (PNG colour type 2 = RGB, no alpha).
+        let body = hyper::body::to_bytes(
+            get(
+                create_ui_router(state.clone()),
+                "/manifest.webmanifest",
+                None,
+            )
+            .await
+            .into_body(),
+        )
+        .await
+        .unwrap();
+        let manifest: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(manifest["name"], "litehouse");
+        assert_eq!(&APPLE_TOUCH_ICON[16..24], &[0, 0, 0, 180, 0, 0, 0, 180]);
+        assert_eq!(APPLE_TOUCH_ICON[25], 2);
     }
 
     #[tokio::test]
