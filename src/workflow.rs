@@ -1,3 +1,4 @@
+// CI cache check (throwaway PR, not to be merged)
 //! Renders the GitHub Actions workflow that litehouse commits into a user's
 //! repo on `lh create`. The workflow builds and pushes a container image to
 //! GHCR, then calls the litehouse deploy hook with the freshly built image.
