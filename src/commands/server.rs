@@ -66,14 +66,16 @@ fn get_or_create_entry(locks: &AppLocks, name: &str) -> Arc<AsyncMutex<()>> {
 /// Ensure Caddy is running and its configuration matches the database.
 ///
 /// Container liveness for app containers is handled by Docker's own restart
-/// policy (`--restart unless-stopped`) — this only takes care of the reverse
-/// proxy, which the server itself is responsible for managing.
+/// policy (`unless-stopped`). On boot this only makes sure each app container
+/// matches the app's desired state (see [`enforce_app_desired_state`]) and
+/// that the reverse proxy, which the server itself manages, is up.
 #[instrument(skip(docker, pool, config))]
 pub async fn sync_on_boot(
     docker: &Docker,
     pool: &sqlx::Pool<sqlx::Sqlite>,
     config: &ServerConfig,
 ) -> Result<()> {
+    enforce_app_desired_state(docker, pool).await;
     caddy::start(docker, config)
         .await
         .context("Failed to start Caddy container")?;
@@ -82,6 +84,32 @@ pub async fn sync_on_boot(
         .context("Failed to sync Caddy configuration")?;
     info!("Caddy started and configuration synced");
     Ok(())
+}
+
+/// Keep apps the operator stopped stopped across reboots and Docker daemon
+/// restarts, and migrate older containers to the `unless-stopped` restart
+/// policy. The app's DB `state` is its desired state: only `lh stop` (dashboard
+/// / MCP `stop_app`) sets it to `stopped`; start and deploy set it back to
+/// `running`. Best-effort per app — a Docker error is logged, never
+/// fatal to boot.
+async fn enforce_app_desired_state(docker: &Docker, pool: &sqlx::Pool<sqlx::Sqlite>) {
+    let apps = match db::app::get_all(pool).await {
+        Ok(apps) => apps,
+        Err(e) => {
+            tracing::error!("boot: failed to list apps for desired-state check: {e:#}");
+            return;
+        }
+    };
+    for app in apps {
+        let desired_stopped = app.state == crate::models::AppState::Stopped;
+        match docker::enforce_desired_state(docker, &app.name, desired_stopped).await {
+            Ok(fix) if fix.stopped => {
+                info!(app = %app.name, "boot: stopped app container that should be stopped")
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(app = %app.name, "boot: desired-state check failed: {e:#}"),
+        }
+    }
 }
 
 /// Start the Litehouse server

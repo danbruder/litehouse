@@ -199,6 +199,8 @@ Deploy, backup, and restore logic lives in top-level modules (`src/deploy.rs`, `
 
 **State tracking:** Currently stored in database but source of truth is the actual Docker container state. The system queries Docker directly for current status rather than relying on cached state.
 
+**Stopped stays stopped:** the DB `state` doubles as the operator's desired state — only `lh stop` (dashboard / MCP `stop_app`) sets `stopped`; start and deploy set `running`. App containers use restart policy `unless-stopped` (never `always`, which Docker revives on every daemon start: reboots, docker.io updates). On boot, `server::enforce_app_desired_state` migrates older `always` containers in place and re-stops any running container whose app is `stopped`. The nightly restart skips non-running apps, and `lh restore` restores a stopped app's data without starting it.
+
 **Port assignment:** Apps are assigned a port (stored in `app.port`). The Caddy proxy routes subdomain traffic to `0.0.0.0:{port}`.
 
 ### Data Flow Examples
