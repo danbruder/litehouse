@@ -808,7 +808,7 @@ mod tests {
     async fn first_account_setup_needs_the_admin_token_and_runs_once() {
         let st = state().await;
         let page = call(&st, Method::GET, "/login", None, None, None, SAME).await;
-        assert!(page.body.contains("create the first account"));
+        assert!(page.body.contains("Create the first account"));
 
         let bad = call(
             &st,
@@ -880,8 +880,8 @@ mod tests {
         assert!(again.body.contains("already exists"));
         assert!(again.cookie.is_none());
         let page = call(&st, Method::GET, "/login", None, None, None, SAME).await;
-        assert!(page.body.contains("sign in"));
-        assert!(!page.body.contains("create the first account"));
+        assert!(page.body.contains("Welcome back"));
+        assert!(!page.body.contains("Create the first account"));
         assert_eq!(count_users(&st.read().await.db_pool).await.unwrap(), 1);
     }
 
