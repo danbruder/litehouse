@@ -220,7 +220,18 @@ update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
         LinkClicked (Browser.Internal url) ->
-            ( { model | menuOpen = False }, Nav.pushUrl model.key (Url.toString url) )
+            case ( Route.fromUrl url, model.route ) of
+                ( Route.App a _, Route.App b _ ) ->
+                    -- Switching an app's tabs replaces the entry, so Back
+                    -- leaves the app instead of stepping through its tabs.
+                    if a == b then
+                        ( model, Nav.replaceUrl model.key (Url.toString url) )
+
+                    else
+                        ( { model | menuOpen = False }, Nav.pushUrl model.key (Url.toString url) )
+
+                _ ->
+                    ( { model | menuOpen = False }, Nav.pushUrl model.key (Url.toString url) )
 
         LinkClicked (Browser.External href) ->
             ( model, Nav.load href )
