@@ -444,10 +444,16 @@ fn redirect_error(p: &HashMap<String, String>, error: &str, description: &str) -
     Redirect::to(&with_query(param(p, "redirect_uri"), &params)).into_response()
 }
 
-fn signed_in(headers: &HeaderMap, admin_hash: &str) -> bool {
-    crate::ui::cookie_token(headers)
-        .map(|t| crate::auth::token_authorized(Some(&t), admin_hash))
-        .unwrap_or(false)
+/// Who is signed in to the admin UI in this browser, if anyone: a user's
+/// session or the admin-token cookie. Bearer tokens don't count here.
+async fn signed_in(
+    state: &Arc<RwLock<AppState>>,
+    headers: &HeaderMap,
+) -> Option<crate::accounts::Principal> {
+    match crate::auth::resolve_principal(state, headers).await {
+        Some((p, crate::auth::TokenSource::Cookie)) => Some(p),
+        _ => None,
+    }
 }
 
 async fn authorize_page(
@@ -455,10 +461,7 @@ async fn authorize_page(
     headers: HeaderMap,
     Query(p): Query<HashMap<String, String>>,
 ) -> Response {
-    let (pool, admin_hash) = {
-        let s = state.read().await;
-        (s.db_pool.clone(), s.admin_token_hash.clone())
-    };
+    let pool = state.read().await.db_pool.clone();
     let client = match checked_client(&pool, &p).await {
         Ok(c) => c,
         Err(r) => return *r,
@@ -477,7 +480,7 @@ async fn authorize_page(
         code_challenge: param(&p, "code_challenge").to_string(),
         resource: param(&p, "resource").to_string(),
         read_only: normalize_scope(p.get("scope").map(String::as_str)) == SCOPE_READ,
-        signed_in: signed_in(&headers, &admin_hash),
+        signed_in: signed_in(&state, &headers).await.is_some(),
         error: None,
     })
     .into_response()
@@ -507,10 +510,33 @@ async fn authorize_submit(
         return redirect_error(&p, "access_denied", "the admin denied access");
     }
 
-    let has_session = signed_in(&headers, &admin_hash);
-    let token_ok = has_session
-        || crate::auth::token_authorized(Some(param(&p, "token").trim()), &admin_hash);
-    if !token_ok {
+    // Approved by: the browser's session, else a username and password
+    // typed on the consent page, else the admin token.
+    let mut approver = signed_in(&state, &headers).await;
+    let mut error = "Invalid admin token";
+    if approver.is_none() && !param(&p, "username").trim().is_empty() {
+        let keys = crate::accounts::throttle_keys(&headers, param(&p, "username"));
+        if !crate::accounts::may_attempt(&keys) {
+            error = crate::accounts::THROTTLED;
+        } else if let Some(u) =
+            crate::accounts::check_credentials(&pool, param(&p, "username"), param(&p, "password")).await
+        {
+            crate::accounts::clear_failures(&keys[..1]);
+            approver = Some(crate::accounts::Principal::User {
+                id: u.id,
+                username: u.username,
+                session_id: String::new(),
+            });
+        } else {
+            crate::accounts::record_failure(&keys);
+            error = "Wrong username or password";
+        }
+    } else if approver.is_none()
+        && crate::auth::token_authorized(Some(param(&p, "token").trim()), &admin_hash)
+    {
+        approver = Some(crate::accounts::Principal::Admin);
+    }
+    let Some(approver) = approver else {
         // Slow down guessing. (The admin token is 256 random bits, so this
         // is belt and braces.)
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -523,16 +549,16 @@ async fn authorize_submit(
             resource: param(&p, "resource").to_string(),
             read_only: param(&p, "access") == "read",
             signed_in: false,
-            error: Some("Invalid admin token".to_string()),
+            error: Some(error.to_string()),
         })
         .into_response();
-    }
+    };
 
     let scope = if param(&p, "access") == "read" { SCOPE_READ } else { SCOPE_FULL };
     let code = random_token("lhc_");
     let stored = sqlx::query(
-        "INSERT INTO oauth_code (code_hash, client_id, redirect_uri, code_challenge, scope, expires_at) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO oauth_code (code_hash, client_id, redirect_uri, code_challenge, scope, expires_at, user_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(hash_token(&code))
     .bind(param(&p, "client_id"))
@@ -540,13 +566,14 @@ async fn authorize_submit(
     .bind(param(&p, "code_challenge"))
     .bind(scope)
     .bind(now() + CODE_TTL_SECS)
+    .bind(approver.user_id())
     .execute(&pool)
     .await;
     if let Err(e) = stored {
         tracing::error!("storing oauth code failed: {e}");
         return redirect_error(&p, "server_error", "could not issue a code");
     }
-    tracing::info!(client = %client.name, scope, "mcp oauth: access approved");
+    tracing::info!(client = %client.name, scope, by = ?approver.user_id(), "mcp oauth: access approved");
 
     let base = public_base(&headers, &state.read().await.server_config);
     let mut params = vec![("code", code.as_str()), ("iss", base.as_str())];
@@ -604,7 +631,7 @@ async fn exchange_code(
     // Single use: delete it whatever happens next.
     let row = sqlx::query(
         "DELETE FROM oauth_code WHERE code_hash = ? \
-         RETURNING client_id, redirect_uri, code_challenge, scope, expires_at",
+         RETURNING client_id, redirect_uri, code_challenge, scope, expires_at, user_id",
     )
     .bind(&code_hash)
     .fetch_optional(pool)
@@ -617,6 +644,7 @@ async fn exchange_code(
     let challenge: String = row.get("code_challenge");
     let scope: String = row.get("scope");
     let expires: i64 = row.get("expires_at");
+    let user_id: Option<String> = row.get("user_id");
     if expires <= now() {
         return invalid("code expired");
     }
@@ -638,7 +666,7 @@ async fn exchange_code(
     let t = now();
     let stored = sqlx::query(
         "INSERT INTO oauth_token (id, client_id, scope, access_hash, access_expires_at, \
-         refresh_hash, refresh_expires_at, admin_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         refresh_hash, refresh_expires_at, admin_hash, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(&client_id)
@@ -649,6 +677,7 @@ async fn exchange_code(
     .bind(t + REFRESH_TTL_SECS)
     .bind(admin_hash)
     .bind(t)
+    .bind(&user_id)
     .execute(pool)
     .await;
     if let Err(e) = stored {
@@ -714,8 +743,9 @@ pub async fn list_connections(State(state): State<Arc<RwLock<AppState>>>) -> Res
     let pool = state.read().await.db_pool.clone();
     let rows = sqlx::query(
         "SELECT t.id, COALESCE(c.client_name, 'unknown client') AS client_name, t.scope, \
-         t.created_at, t.last_used_at FROM oauth_token t \
+         t.created_at, t.last_used_at, u.username AS approved_by FROM oauth_token t \
          LEFT JOIN oauth_client c ON c.id = t.client_id \
+         LEFT JOIN user u ON u.id = t.user_id \
          WHERE t.refresh_expires_at > ? ORDER BY t.created_at DESC",
     )
     .bind(now())
@@ -737,6 +767,7 @@ pub async fn list_connections(State(state): State<Arc<RwLock<AppState>>>) -> Res
                         "read_only": r.get::<String, _>("scope") == SCOPE_READ,
                         "created_at": ts(Some(r.get::<i64, _>("created_at"))),
                         "last_used_at": ts(r.get::<Option<i64>, _>("last_used_at")),
+                        "approved_by": r.get::<Option<String>, _>("approved_by"),
                     })
                 })
                 .collect();

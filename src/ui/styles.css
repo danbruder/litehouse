@@ -547,6 +547,15 @@ input[type="text"]:focus, input[type="password"]:focus {
   margin-top: 0.75rem;
 }
 
+.token-signin {
+  margin-top: 1.25rem;
+}
+
+.token-signin summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
 .lede {
   color: var(--color-ink-3);
   font-size: 11px;

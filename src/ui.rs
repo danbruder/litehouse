@@ -8,8 +8,12 @@
 //! page actually renders once the bundle loads. See `frontend/README.md`
 //! for the full split and how the SPA is built/shipped.
 //!
-//! Auth: a single admin token, presented as a `litehouse_token` cookie
-//! (set by `POST /login`). Protected routes are wrapped in
+//! Auth: people sign in with a username and password (`POST /login`), which
+//! sets a `litehouse_session` cookie (see `crate::accounts`). While no
+//! account exists, `/login` instead shows a setup form that creates the
+//! first one, authorized by the admin token. The admin token also still
+//! works as a break-glass sign-in, which sets the older `litehouse_token`
+//! cookie. Protected routes are wrapped in
 //! [`ui_auth_middleware`], which mirrors `crate::auth::admin_auth_middleware`
 //! but redirects to `/login` on failure instead of returning a bare 401 —
 //! browsers navigating to a protected page should land on the login form,
@@ -54,38 +58,30 @@ impl<T: Template> IntoResponse for HtmlTemplate<T> {
     }
 }
 
-pub(crate) fn cookie_token(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
     headers
         .get(header::COOKIE)
         .and_then(|h| h.to_str().ok())
         .and_then(|c| {
             c.split(';')
                 .map(str::trim)
-                .find_map(|kv| kv.strip_prefix(&format!("{COOKIE_NAME}=")))
+                .find_map(|kv| kv.strip_prefix(prefix.as_str()))
         })
         .map(str::to_string)
 }
 
-/// Cookie-only variant of `crate::auth::admin_auth_middleware`: on failure,
-/// redirects to `/login` instead of returning a bare 401, since this guards
-/// browser-facing HTML pages rather than API clients.
+/// Browser-facing variant of `crate::auth::admin_auth_middleware`: on
+/// failure, redirects to `/login` instead of returning a bare 401, since this
+/// guards HTML pages rather than API clients.
 async fn ui_auth_middleware<B: Send + 'static>(
     State(state): State<Arc<RwLock<AppState>>>,
-    req: axum::http::Request<B>,
+    mut req: axum::http::Request<B>,
     next: Next<B>,
 ) -> Response {
-    let expected = state.read().await.admin_token_hash.clone();
-    let provided = cookie_token(req.headers());
-    let authorized = match provided {
-        Some(token) if !expected.is_empty() => {
-            crate::auth::constant_time_eq(&crate::auth::hash_token(&token), &expected)
-        }
-        _ => false,
-    };
-
-    if !authorized {
+    let Some((principal, _)) = crate::auth::resolve_principal(&state, req.headers()).await else {
         return Redirect::to("/login").into_response();
-    }
+    };
 
     // CSRF guard for state-changing requests. SameSite=Lax does not protect
     // against *same-site* origins — tenant apps live on sibling subdomains of
@@ -100,6 +96,7 @@ async fn ui_auth_middleware<B: Send + 'static>(
             .into_response();
     }
 
+    req.extensions_mut().insert(principal);
     next.run(req).await
 }
 
@@ -110,7 +107,10 @@ async fn ui_auth_middleware<B: Send + 'static>(
 #[derive(Template)]
 #[template(path = "login.html")]
 struct LoginTemplate {
+    /// No account exists yet: show the first-account form.
+    setup: bool,
     error: Option<String>,
+    username: String,
 }
 
 // ---------------------------------------------------------------------
@@ -134,6 +134,7 @@ pub fn create_ui_router(state: Arc<RwLock<AppState>>) -> Router {
 
     let public = Router::new()
         .route("/login", get(login_page).post(login_submit))
+        .route("/setup", post(setup_submit))
         .route("/assets/htmx.min.js", get(serve_htmx))
         .route("/assets/styles.css", get(serve_styles))
         .route("/assets/spa.js", get(serve_spa_js))
@@ -221,49 +222,174 @@ async fn spa_shell() -> impl IntoResponse {
 // Login
 // ---------------------------------------------------------------------
 
-async fn login_page() -> impl IntoResponse {
-    HtmlTemplate(LoginTemplate { error: None })
+async fn no_users_yet(state: &Arc<RwLock<AppState>>) -> bool {
+    let pool = state.read().await.db_pool.clone();
+    // On a database error, fall back to the normal sign-in form (which still
+    // takes the admin token) rather than offering setup.
+    crate::accounts::count_users(&pool)
+        .await
+        .map(|n| n == 0)
+        .unwrap_or(false)
+}
+
+fn login_form(setup: bool, error: Option<&str>, username: &str) -> Response {
+    HtmlTemplate(LoginTemplate {
+        setup,
+        error: error.map(str::to_string),
+        username: username.to_string(),
+    })
+    .into_response()
+}
+
+async fn login_page(State(state): State<Arc<RwLock<AppState>>>) -> Response {
+    login_form(no_users_yet(&state).await, None, "")
 }
 
 #[derive(Debug, Deserialize)]
 struct LoginForm {
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+    /// The admin token, for the break-glass sign-in.
+    #[serde(default)]
     token: String,
+}
+
+/// Redirect to `/` with a cookie set.
+fn signed_in_redirect(cookie: axum::http::HeaderValue) -> Response {
+    let mut response = Redirect::to("/").into_response();
+    response.headers_mut().insert(header::SET_COOKIE, cookie);
+    response
+}
+
+fn admin_token_cookie(token: &str) -> Option<axum::http::HeaderValue> {
+    let secure_attr = if is_local_dev() { "" } else { "; Secure" };
+    axum::http::HeaderValue::from_str(&format!(
+        "{COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/{secure_attr}"
+    ))
+    .ok()
 }
 
 async fn login_submit(
     State(state): State<Arc<RwLock<AppState>>>,
+    headers: HeaderMap,
     Form(form): Form<LoginForm>,
 ) -> Response {
-    let expected = state.read().await.admin_token_hash.clone();
-    let ok = !expected.is_empty()
-        && crate::auth::constant_time_eq(&crate::auth::hash_token(&form.token), &expected);
+    let (expected, pool) = {
+        let s = state.read().await;
+        (s.admin_token_hash.clone(), s.db_pool.clone())
+    };
 
-    if !ok {
-        return HtmlTemplate(LoginTemplate {
-            error: Some("Invalid token".to_string()),
-        })
-        .into_response();
+    // Break-glass: the admin token.
+    if !form.token.trim().is_empty() {
+        let token = form.token.trim();
+        let cookie = crate::auth::token_authorized(Some(token), &expected)
+            .then(|| admin_token_cookie(token))
+            .flatten();
+        if let Some(cookie) = cookie {
+            tracing::info!("admin UI: signed in with the admin token");
+            return signed_in_redirect(cookie);
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        return login_form(no_users_yet(&state).await, Some("Invalid admin token"), "");
     }
 
-    let secure_attr = if is_local_dev() { "" } else { "; Secure" };
-    let cookie_value = format!(
-        "{COOKIE_NAME}={}; HttpOnly; SameSite=Lax; Path=/{}",
-        form.token, secure_attr
-    );
-
-    let mut response = Redirect::to("/").into_response();
-    if let Ok(header_value) = axum::http::HeaderValue::from_str(&cookie_value) {
-        response.headers_mut().insert(header::SET_COOKIE, header_value);
+    let keys = crate::accounts::throttle_keys(&headers, &form.username);
+    if !crate::accounts::may_attempt(&keys) {
+        return login_form(false, Some(crate::accounts::THROTTLED), &form.username);
     }
-    response
+    let Some(user) =
+        crate::accounts::check_credentials(&pool, &form.username, &form.password).await
+    else {
+        crate::accounts::record_failure(&keys);
+        tracing::warn!(username = %form.username, "admin UI: failed sign-in");
+        return login_form(false, Some("Wrong username or password"), &form.username);
+    };
+    crate::accounts::clear_failures(&keys[..1]);
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|h| h.to_str().ok());
+    match crate::accounts::create_session(&pool, &user.id, user_agent).await {
+        Ok(token) => {
+            tracing::info!(username = %user.username, "admin UI: signed in");
+            signed_in_redirect(crate::accounts::set_session_cookie(&token))
+        }
+        Err(e) => {
+            tracing::error!("creating session failed: {e}");
+            login_form(
+                false,
+                Some("Could not sign you in. Try again."),
+                &form.username,
+            )
+        }
+    }
 }
 
-async fn logout() -> Response {
+/// `POST /setup` — create the first account. Needs the admin token, and
+/// only works while no account exists.
+async fn setup_submit(
+    State(state): State<Arc<RwLock<AppState>>>,
+    headers: HeaderMap,
+    Form(form): Form<LoginForm>,
+) -> Response {
+    let (expected, pool) = {
+        let s = state.read().await;
+        (s.admin_token_hash.clone(), s.db_pool.clone())
+    };
+    if !crate::auth::same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin request rejected").into_response();
+    }
+    if !crate::auth::token_authorized(Some(form.token.trim()), &expected) {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        return login_form(
+            no_users_yet(&state).await,
+            Some("Invalid admin token"),
+            &form.username,
+        );
+    }
+    use crate::accounts::CreateError;
+    let user = match crate::accounts::create_user(&pool, &form.username, &form.password, true).await
+    {
+        Ok(u) => u,
+        Err(CreateError::Invalid(msg)) => return login_form(true, Some(&msg), &form.username),
+        Err(CreateError::NotFirst) | Err(CreateError::Taken) => {
+            return login_form(
+                false,
+                Some("An account already exists. Sign in instead."),
+                "",
+            );
+        }
+        Err(CreateError::Other(e)) => {
+            tracing::error!("creating first account failed: {e}");
+            return login_form(true, Some("Could not create the account."), &form.username);
+        }
+    };
+    tracing::info!(username = %user.username, "admin UI: first account created");
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|h| h.to_str().ok());
+    match crate::accounts::create_session(&pool, &user.id, user_agent).await {
+        Ok(token) => signed_in_redirect(crate::accounts::set_session_cookie(&token)),
+        Err(_) => Redirect::to("/login").into_response(),
+    }
+}
+
+async fn logout(State(state): State<Arc<RwLock<AppState>>>, headers: HeaderMap) -> Response {
+    if let Some(token) = crate::accounts::session_cookie_token(&headers) {
+        let pool = state.read().await.db_pool.clone();
+        crate::accounts::delete_session(&pool, &token).await;
+    }
     let mut response = Redirect::to("/login").into_response();
     let cookie = format!("{COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
     if let Ok(header_value) = axum::http::HeaderValue::from_str(&cookie) {
-        response.headers_mut().insert(header::SET_COOKIE, header_value);
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, header_value);
     }
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, crate::accounts::clear_session_cookie());
     response
 }
 
@@ -421,7 +547,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert!(response.headers().get(header::SET_COOKIE).is_none());
         let body = body_string(hyper::body::to_bytes(response.into_body()).await.unwrap());
-        assert!(body.contains("Invalid token"));
+        assert!(body.contains("Invalid admin token"));
     }
 
     #[tokio::test]

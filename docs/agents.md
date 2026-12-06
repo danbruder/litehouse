@@ -193,9 +193,10 @@ clients that can't run `lh` locally: claude.ai, the Claude desktop and
 mobile apps (as a custom connector), and Claude Code cloud sessions. The
 admin UI's settings page has copy-ready snippets.
 
-- Hosted Claude apps sign in with OAuth. The admin approves once on a
-  consent page (full or read-only access) and can revoke the connection
-  from settings. Rotating the admin token revokes every connection.
+- Hosted Claude apps sign in with OAuth. A person approves once on a
+  consent page by signing in with their dashboard account (full or
+  read-only access) and can revoke the connection from settings. Rotating
+  the admin token, or deleting the account that approved it, revokes it.
 - Claude Code can use OAuth too (`claude mcp add --transport http litehouse
   <url>`, then `/mcp` to sign in), or send the admin token as
   `--header "Authorization: Bearer $LITEHOUSE_TOKEN"`.

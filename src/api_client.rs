@@ -741,6 +741,67 @@ impl ApiClient {
         Ok(())
     }
 
+    /// `GET /users` — accounts that can sign in to the admin UI.
+    pub async fn list_users(&self) -> Result<Vec<serde_json::Value>> {
+        let url = format!("{}/users", self.config.base_url);
+        self.execute_request(|client, auth_header| {
+            let mut req = client.get(&url);
+            if let Some(header) = auth_header {
+                req = req.header("Authorization", header);
+            }
+            req
+        })
+        .await
+    }
+
+    /// `POST /users` — add an account.
+    pub async fn create_user(&self, username: &str, password: &str) -> Result<serde_json::Value> {
+        let url = format!("{}/users", self.config.base_url);
+        let payload = serde_json::json!({ "username": username, "password": password });
+        self.execute_request(|client, auth_header| {
+            let mut req = client.post(&url).json(&payload);
+            if let Some(header) = auth_header {
+                req = req.header("Authorization", header);
+            }
+            req
+        })
+        .await
+    }
+
+    /// `DELETE /users/:name` — remove an account and sign it out everywhere.
+    pub async fn delete_user(&self, username: &str) -> Result<()> {
+        let url = format!("{}/users/{}", self.config.base_url, urlencoding::encode(username));
+        self.execute_request_text(|client, auth_header| {
+            let mut req = client.delete(&url);
+            if let Some(header) = auth_header {
+                req = req.header("Authorization", header);
+            }
+            req
+        })
+        .await?;
+        Ok(())
+    }
+
+    /// `POST /users/:name/password` — set a new password (the admin token
+    /// needs no current password) and sign that account out everywhere.
+    pub async fn set_user_password(&self, username: &str, password: &str) -> Result<()> {
+        let url = format!(
+            "{}/users/{}/password",
+            self.config.base_url,
+            urlencoding::encode(username)
+        );
+        let payload = serde_json::json!({ "password": password });
+        self.execute_request_text(|client, auth_header| {
+            let mut req = client.post(&url).json(&payload);
+            if let Some(header) = auth_header {
+                req = req.header("Authorization", header);
+            }
+            req
+        })
+        .await?;
+        Ok(())
+    }
+
     /// `POST /backups/run` — run a full backup now and return its report.
     pub async fn run_backup(&self) -> Result<BackupReport> {
         let url = format!("{}/backups/run", self.config.base_url);
