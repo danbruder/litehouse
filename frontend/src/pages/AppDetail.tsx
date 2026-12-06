@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronRight, ExternalLink, Play, Plus, RotateCw, Square, Trash2, UploadCloud, X } from "lucide-react";
+import { ChevronRight, ExternalLink, Eye, EyeOff, Play, Plus, RotateCw, Square, Trash2, UploadCloud, X } from "lucide-react";
 import { api, type AppDetailSummary, type Deploy } from "../lib/api";
 import { relativeTime, absoluteTime } from "../lib/format";
 import { useAppAction } from "../lib/actions";
@@ -222,7 +222,8 @@ function Overview({ app, deploys }: { app: AppDetailSummary; deploys: Deploy[] |
 
 function EnvSection({ name }: { name: string }) {
   const qc = useQueryClient();
-  // Only ever renders `.key` — a saved value never reaches the DOM again.
+  // Values stay masked until revealed one at a time; a revealed value is
+  // hidden again on leaving the page (state isn't persisted).
   const { data: envVars, error, refetch } = useQuery({
     queryKey: ["app-env", name],
     queryFn: () => api.envVars(name),
@@ -230,6 +231,15 @@ function EnvSection({ name }: { name: string }) {
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState("");
   const [newValue, setNewValue] = useState("");
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
+  const toggleReveal = (key: string) => {
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const setEnv = useMutation({
     mutationFn: () => api.setEnv(name, newKey.trim(), newValue),
@@ -271,26 +281,48 @@ function EnvSection({ name }: { name: string }) {
         !adding && <Muted className="px-4 py-4">No environment variables set.</Muted>
       ) : (
         <ul className="m-0 list-none p-0">
-          {envVars.map((e) => (
-            <li
-              key={e.key}
-              className="flex min-h-[48px] items-center justify-between gap-3 border-0 border-b border-solid border-rule px-4 last:border-b-0 md:px-5"
-            >
-              <span className="min-w-0 break-all font-mono text-sm text-ink">{e.key}</span>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className="hidden font-mono text-xs tracking-widest text-ink-3 sm:inline">••••••</span>
-                <ConfirmButton
-                  variant="ghost"
-                  confirmLabel="delete"
-                  disabled={deleteEnv.isPending}
-                  onConfirm={() => deleteEnv.mutate(e.key)}
-                  aria-label={`Delete ${e.key}`}
-                >
-                  <Trash2 size={13} />
-                </ConfirmButton>
-              </span>
-            </li>
-          ))}
+          {envVars.map((e) => {
+            const shown = revealed.has(e.key);
+            return (
+              <li
+                key={e.key}
+                className="flex min-h-[48px] items-center justify-between gap-3 border-0 border-b border-solid border-rule px-4 py-1.5 last:border-b-0 md:px-5"
+              >
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="break-all font-mono text-sm text-ink">{e.key}</span>
+                  {shown ? (
+                    <span className="select-all whitespace-pre-wrap break-all font-mono text-xs text-ink-2">
+                      {e.value === "" ? <em className="not-italic text-ink-3">(empty)</em> : e.value}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs tracking-widest text-ink-3" aria-label="hidden value">
+                      ••••••
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    onClick={() => toggleReveal(e.key)}
+                    aria-label={`${shown ? "Hide" : "Show"} ${e.key}`}
+                    aria-pressed={shown}
+                    title={shown ? "Hide value" : "Show value"}
+                  >
+                    {shown ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </Button>
+                  <ConfirmButton
+                    variant="ghost"
+                    confirmLabel="delete"
+                    disabled={deleteEnv.isPending}
+                    onConfirm={() => deleteEnv.mutate(e.key)}
+                    aria-label={`Delete ${e.key}`}
+                  >
+                    <Trash2 size={13} />
+                  </ConfirmButton>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       {adding && (
@@ -332,7 +364,7 @@ function EnvSection({ name }: { name: string }) {
               </Button>
             </div>
           </div>
-          <Hint>Values are write-only. Changes apply on the next start, restart or redeploy.</Hint>
+          <Hint>Saving an existing key replaces its value. Changes apply on the next start, restart or redeploy.</Hint>
         </form>
       )}
     </Section>

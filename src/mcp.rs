@@ -49,6 +49,7 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "list_deploys",
     "logs",
     "list_domains",
+    "env_list",
     "backup_status",
     "server_health",
 ];
@@ -192,6 +193,11 @@ fn tool_definitions() -> Value {
               "value": { "type": "string" },
               "delete": { "type": "boolean", "default": false } },
               "required": ["app_name", "key"] } },
+        { "name": "env_list", "description": "List an app's environment variable names. Values are secrets and are left out unless reveal=true (not available with read-only access).",
+          "inputSchema": { "type": "object", "properties": {
+              "app_name": { "type": "string" },
+              "reveal": { "type": "boolean", "default": false, "description": "include values (they may be secrets; only ask when you need one)" } },
+              "required": ["app_name"] } },
         { "name": "start_app", "description": "Start an app's container.",
           "inputSchema": { "type": "object", "properties": {
               "app_name": { "type": "string" } }, "required": ["app_name"] } },
@@ -322,6 +328,18 @@ fn optional_bool(args: &Value, key: &str) -> Option<bool> {
 }
 
 /// Dispatch a tool call to the matching `ApiClient` operation.
+/// `env_list`'s result: keys always, values only when revealed.
+fn env_list_result(vars: Vec<crate::api_client::EnvVar>, reveal: bool) -> Value {
+    if reveal {
+        json!(vars
+            .into_iter()
+            .map(|v| json!({ "key": v.key, "value": v.value }))
+            .collect::<Vec<_>>())
+    } else {
+        json!(vars.into_iter().map(|v| v.key).collect::<Vec<_>>())
+    }
+}
+
 async fn call_tool(
     name: &str,
     args: &Value,
@@ -409,6 +427,17 @@ async fn call_tool(
                 if delete { "deleted" } else { "set" },
                 app
             ))
+        }
+        "env_list" => {
+            let app = required_str(args, "app_name")?;
+            let reveal = optional_bool(args, "reveal").unwrap_or(false);
+            if reveal && mode.read_only {
+                return Err(anyhow!(
+                    "reveal=true needs full access; this connection is read-only"
+                ));
+            }
+            let vars = api.list_env(&app).await?;
+            Ok(serde_json::to_string_pretty(&env_list_result(vars, reveal))?)
         }
         "start_app" => {
             let app = required_str(args, "app_name")?;
@@ -709,6 +738,23 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("app_name"));
+    }
+
+    #[test]
+    fn env_list_hides_values_unless_revealed() {
+        let vars = || {
+            vec![crate::api_client::EnvVar { key: "API_KEY".into(), value: "s3cret".into() }]
+        };
+        let hidden = env_list_result(vars(), false);
+        assert_eq!(hidden, json!(["API_KEY"]));
+        assert!(!hidden.to_string().contains("s3cret"));
+        assert_eq!(
+            env_list_result(vars(), true),
+            json!([{ "key": "API_KEY", "value": "s3cret" }])
+        );
+        // Read-only connections can list keys.
+        let ro = tools_for(Mode { remote: true, read_only: true });
+        assert!(ro.as_array().unwrap().iter().any(|t| t["name"] == "env_list"));
     }
 
     #[test]

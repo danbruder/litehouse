@@ -301,6 +301,19 @@ impl ApiClient {
         }).await
     }
 
+    /// An app's environment variables, values included.
+    pub async fn list_env(&self, app_name: &str) -> Result<Vec<EnvVar>> {
+        let url = format!("{}/apps/{}/env", self.config.base_url, app_name);
+
+        self.execute_request(|client, auth_header| {
+            let mut req = client.get(&url);
+            if let Some(header) = auth_header {
+                req = req.header("Authorization", header);
+            }
+            req
+        }).await
+    }
+
     pub async fn set_env(
         &self,
         app_name: &str,
@@ -771,6 +784,13 @@ impl ApiClient {
         })
         .await
     }
+}
+
+/// One entry of `GET /api/apps/:name/env`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EnvVar {
+    pub key: String,
+    pub value: String,
 }
 
 #[cfg(test)]
