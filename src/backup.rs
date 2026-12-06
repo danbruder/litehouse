@@ -1089,6 +1089,13 @@ async fn restore_app(
     let _ = std::fs::remove_dir_all(&stage_dir);
     replace?;
 
+    // An app the operator stopped stays stopped after a restore too; `lh
+    // start` brings it back with the restored data.
+    if app.state == crate::models::AppState::Stopped {
+        info!(app = %app.name, "restored data for stopped app; leaving it stopped");
+        return Ok(RestoreOutcome::Restored);
+    }
+
     start_container(pool, docker, app, &image)
         .await
         .context("failed to start restored container")?;

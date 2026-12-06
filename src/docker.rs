@@ -214,7 +214,7 @@ pub async fn run(
 
     // Configure volume binds, restart policy, and network mode
     let host_config = {
-        use bollard::models::{HostConfig, RestartPolicy, RestartPolicyNameEnum};
+        use bollard::models::HostConfig;
 
         let mut config = HostConfig::default();
 
@@ -240,11 +240,12 @@ pub async fn run(
             config.binds = Some(volume_binds.clone());
         }
 
-        // Always set restart policy to ALWAYS
-        config.restart_policy = Some(RestartPolicy {
-            name: Some(RestartPolicyNameEnum::ALWAYS),
-            maximum_retry_count: None,
-        });
+        // unless-stopped, not always: Docker brings an `always` container back
+        // whenever the daemon starts (host reboot, a docker.io security
+        // update), even one the operator stopped on purpose. unless-stopped
+        // still restarts crashes and survives reboots for running apps, but
+        // leaves a `lh stop`-ed container stopped.
+        config.restart_policy = Some(APP_RESTART_POLICY.clone());
 
         // Connect to the litehouse network for inter-container communication
         config.network_mode = Some("litehouse-network".to_string());
@@ -295,6 +296,79 @@ pub async fn run(
     info!("Container {} started successfully", container_name);
 
     Ok(())
+}
+
+/// Restart policy for every app container. See [`run`].
+pub static APP_RESTART_POLICY: std::sync::LazyLock<bollard::models::RestartPolicy> =
+    std::sync::LazyLock::new(|| bollard::models::RestartPolicy {
+        name: Some(bollard::models::RestartPolicyNameEnum::UNLESS_STOPPED),
+        maximum_retry_count: None,
+    });
+
+/// What [`enforce_desired_state`] had to change on an app's container.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct DesiredStateFix {
+    pub restart_policy_updated: bool,
+    pub stopped: bool,
+}
+
+/// Bring an existing app container in line with the app's desired state on
+/// server boot:
+///
+/// - Containers created before the switch to `unless-stopped` still carry
+///   `always`; move them over in place (`docker update --restart`).
+/// - If the operator stopped the app (`desired_stopped`) but the container
+///   is running anyway — e.g. Docker restarted an old `always` container
+///   after a reboot — stop it again. A stop through the API also sets
+///   Docker's "manually stopped" flag, so `unless-stopped` keeps it down on
+///   every later reboot.
+///
+/// A missing container is fine (never deployed, or removed): nothing to do.
+#[instrument(skip(docker))]
+pub async fn enforce_desired_state(
+    docker: &Docker,
+    app_name: &str,
+    desired_stopped: bool,
+) -> Result<DesiredStateFix> {
+    let container_name = format!("{}-container", app_name);
+    let inspect = match docker.inspect_container(&container_name, None).await {
+        Ok(i) => i,
+        Err(e) if e.to_string().contains("404") => return Ok(DesiredStateFix::default()),
+        Err(e) => return Err(e.into()),
+    };
+
+    let mut fix = DesiredStateFix::default();
+
+    let current_policy = inspect
+        .host_config
+        .as_ref()
+        .and_then(|h| h.restart_policy.as_ref())
+        .and_then(|p| p.name);
+    if current_policy != APP_RESTART_POLICY.name {
+        docker
+            .update_container(
+                &container_name,
+                bollard::container::UpdateContainerOptions::<String> {
+                    restart_policy: Some(APP_RESTART_POLICY.clone()),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        info!("Updated restart policy of '{}' to unless-stopped", container_name);
+        fix.restart_policy_updated = true;
+    }
+
+    let running = inspect
+        .state
+        .and_then(|s| s.status)
+        .is_some_and(|s| s.as_ref().eq_ignore_ascii_case("running"));
+    if desired_stopped && running {
+        docker.stop_container(&container_name, None).await?;
+        info!("Stopped '{}': the app is stopped in litehouse", container_name);
+        fix.stopped = true;
+    }
+
+    Ok(fix)
 }
 
 #[instrument]
@@ -762,6 +836,64 @@ mod tests {
     use super::test_helpers::{cleanup_container, is_container_started};
     use super::*;
     use anyhow::Result;
+
+    /// A container from before the `unless-stopped` switch (policy `always`)
+    /// that Docker brought back up for a stopped app gets migrated and
+    /// stopped on boot; a second pass is a no-op. Requires Docker:
+    ///   DOCKER_API_VERSION=1.42 cargo test enforce_desired_state -- --ignored
+    #[tokio::test]
+    #[ignore]
+    async fn enforce_desired_state_migrates_policy_and_stops() {
+        use bollard::models::{HostConfig, RestartPolicy, RestartPolicyNameEnum};
+        let docker = connect().await.unwrap();
+        let app = "desired-state-test";
+        let name = format!("{app}-container");
+        let _ = cleanup_container(&name);
+        docker
+            .create_container(
+                Some(bollard::container::CreateContainerOptions { name: name.clone(), ..Default::default() }),
+                bollard::container::Config {
+                    image: Some("alpine:3".to_string()),
+                    cmd: Some(vec!["sleep".to_string(), "300".to_string()]),
+                    host_config: Some(HostConfig {
+                        restart_policy: Some(RestartPolicy {
+                            name: Some(RestartPolicyNameEnum::ALWAYS),
+                            maximum_retry_count: None,
+                        }),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        docker.start_container::<String>(&name, None).await.unwrap();
+
+        // Desired running: only the policy changes.
+        let fix = enforce_desired_state(&docker, app, false).await.unwrap();
+        assert_eq!(fix, DesiredStateFix { restart_policy_updated: true, stopped: false });
+        assert_eq!(super::test_helpers::get_container_state(&name).unwrap(), "running");
+
+        // Desired stopped: the running container is stopped.
+        let fix = enforce_desired_state(&docker, app, true).await.unwrap();
+        assert_eq!(fix, DesiredStateFix { restart_policy_updated: false, stopped: true });
+        let inspect = docker.inspect_container(&name, None).await.unwrap();
+        assert_eq!(
+            inspect.host_config.and_then(|h| h.restart_policy).and_then(|p| p.name),
+            Some(RestartPolicyNameEnum::UNLESS_STOPPED)
+        );
+        assert_eq!(super::test_helpers::get_container_state(&name).unwrap(), "exited");
+
+        // Idempotent.
+        let fix = enforce_desired_state(&docker, app, true).await.unwrap();
+        assert_eq!(fix, DesiredStateFix::default());
+
+        // Missing container is fine.
+        let fix = enforce_desired_state(&docker, "desired-state-absent", true).await.unwrap();
+        assert_eq!(fix, DesiredStateFix::default());
+
+        cleanup_container(&name).unwrap();
+    }
 
     #[test]
     fn map_docker_status_running_is_running() {
