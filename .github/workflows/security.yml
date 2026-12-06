@@ -2,7 +2,6 @@ name: Security audit
 
 # Checks litehouse's own dependencies against published advisories:
 #   - Rust crates (RustSec advisory DB) via cargo-audit
-#   - Admin UI runtime npm packages (what ships in the embedded bundle)
 #   - The deployed litehouse-server and caddy images (OS packages) via Trivy
 #
 # Runs on PRs that change a lockfile, and weekly on Wednesday, the day after
@@ -14,7 +13,6 @@ on:
   pull_request:
     paths:
       - Cargo.lock
-      - frontend/package-lock.json
       - .cargo/audit.toml
       - .github/workflows/security.yml
   schedule:
@@ -50,21 +48,6 @@ jobs:
       # .cargo/audit.toml's [advisories] ignore list with a reason.
       - name: cargo audit
         run: cargo audit
-
-  npm-audit:
-    name: Admin UI advisories (npm audit)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      # Only runtime deps end up in the embedded bundle served to admins;
-      # dev tooling (vite, esbuild, tsc) never runs on the server.
-      - name: npm audit (runtime deps, high+)
-        run: npm audit --omit=dev --audit-level=high
-      - name: npm audit (all deps, report only)
-        run: npm audit || true
 
   image-scan:
     name: Image scan (Trivy)

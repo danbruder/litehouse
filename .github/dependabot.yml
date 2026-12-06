@@ -21,21 +21,8 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
 
-  # The admin UI. After merging, the committed bundle in src/ui/spa/ must be
-  # regenerated (`cd frontend && npm run build`); CI's "Committed SPA bundle
-  # is up to date" check fails the PR until that's done.
-  - package-ecosystem: npm
-    directory: /frontend
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 2
-    groups:
-      npm-security:
-        applies-to: security-updates
-        patterns: ["*"]
-      npm:
-        applies-to: version-updates
-        patterns: ["*"]
+  # The admin UI is Elm (frontend/elm.json): its packages are the core elm/*
+  # ones, pinned and bumped by hand. Dependabot has no Elm ecosystem.
 
   # Base images: the litehouse-server Dockerfile plus the two example/site
   # images, grouped into one PR. A bump to the root Dockerfile's alpine also

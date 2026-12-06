@@ -51,7 +51,7 @@ jobs:
           else
             echo rust=false >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "$files" | grep -qE '^(frontend/|src/ui/spa/|\.github/workflows/ci\.yml$)'; then
+          if printf '%s\n' "$files" | grep -qE '^(frontend/|src/ui/app\.js$|scripts/(build-frontend|elm-packages)\.sh$|\.github/workflows/ci\.yml$)'; then
             echo frontend=true >> "$GITHUB_OUTPUT"
           else
             echo frontend=false >> "$GITHUB_OUTPUT"
@@ -122,32 +122,34 @@ jobs:
           cargo test --no-run
 
   frontend:
-    name: Admin UI (typecheck + committed build)
+    name: Admin UI (Elm tests + committed build)
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
+      - name: Install Elm and elm-test
+        run: npm install -g elm@0.19.1-6 elm-test@0.19.1-revision16
+
+      # Elm's package cache. scripts/elm-packages.sh fills it by git clone,
+      # since Elm's own zipball downloads are flaky in CI.
+      - uses: actions/cache@v6
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          path: ~/.elm
+          key: elm-${{ hashFiles('frontend/elm.json') }}
 
-      - run: npm ci
+      - name: Tests
+        run: scripts/elm-packages.sh && cd frontend && elm-test
 
-      # `npm run build` type-checks and writes to ../src/ui/spa/. cargo embeds
-      # those committed files and never runs npm, so fail if they're stale.
+      # cargo embeds the committed src/ui/app.js and never runs Elm, so fail
+      # if it's stale. `elm make --optimize` output is deterministic.
       - name: Build
-        run: npm run build
+        run: scripts/build-frontend.sh
 
-      - name: Committed SPA bundle is up to date
+      - name: Committed build is up to date
         run: |
-          if ! git diff --exit-code --stat -- ../src/ui/spa; then
-            echo "::error::src/ui/spa/ is out of date. Run 'cd frontend && npm run build' and commit the result."
+          if ! git diff --exit-code --stat -- src/ui/app.js; then
+            echo "::error::src/ui/app.js is out of date. Run scripts/build-frontend.sh and commit the result."
             exit 1
           fi

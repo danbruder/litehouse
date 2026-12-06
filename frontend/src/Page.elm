@@ -32,6 +32,7 @@ type Out
     | Go String
     | Copy String String
     | Failed Api.Error
+    | Batch (List Out)
 
 
 {-| A failed call: signed out goes to the login page, anything else is a

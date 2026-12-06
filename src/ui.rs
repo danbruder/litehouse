@@ -1,12 +1,12 @@
 //! Server-rendered admin UI, mounted at the root of the server's router.
 //! Only login is still classic Askama+HTML — the admin dashboard itself
 //! (`/`) and the rest of the admin pages (`/apps/:name`, deploy detail,
-//! `/backups`, `/settings`) are a React SPA (see `frontend/`), built once — never on the
-//! server — and its output embedded here with `include_str!`, the same way
-//! `htmx.min.js` and `styles.css` already are. Every one of those routes
-//! serves the exact same HTML shell (`spa_shell`); react-router owns which
-//! page actually renders once the bundle loads. See `frontend/README.md`
-//! for the full split and how the SPA is built/shipped.
+//! `/backups`, `/health`, `/settings`) are an Elm app (see `frontend/`),
+//! built once — never on the server — and its output embedded here with
+//! `include_str!`, the same way `htmx.min.js` and `styles.css` already are.
+//! Every one of those routes serves the exact same HTML shell
+//! (`spa_shell`); the Elm app routes on the path once it loads. See
+//! `frontend/README.md` for how it's built and shipped.
 //!
 //! Auth: a single admin token, presented as a `litehouse_token` cookie
 //! (set by `POST /login`). Protected routes are wrapped in
@@ -136,8 +136,8 @@ pub fn create_ui_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/login", get(login_page).post(login_submit))
         .route("/assets/htmx.min.js", get(serve_htmx))
         .route("/assets/styles.css", get(serve_styles))
-        .route("/assets/spa.js", get(serve_spa_js))
-        .route("/assets/spa.css", get(serve_spa_css))
+        .route("/assets/app.js", get(serve_app_js))
+        .route("/assets/app.css", get(serve_app_css))
         .with_state(state.clone());
 
     Router::new().merge(protected).merge(public)
@@ -157,65 +157,126 @@ async fn serve_styles() -> impl IntoResponse {
     )
 }
 
-async fn serve_spa_js() -> impl IntoResponse {
+/// The Elm app (`frontend/`, built once with `scripts/build-frontend.sh` and
+/// committed, never built on the server). It's ~500 KB of plain JS, so it's
+/// gzipped once on first request and sent compressed to every browser that
+/// accepts it: about a fifth of the bytes over a phone connection.
+async fn serve_app_js(headers: HeaderMap) -> Response {
+    static GZIPPED: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    const JS: &str = include_str!("ui/app.js");
+    let accepts_gzip = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("gzip"));
+    if accepts_gzip {
+        let body = GZIPPED.get_or_init(|| {
+            use std::io::Write;
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+            enc.write_all(JS.as_bytes()).expect("gzip into memory");
+            enc.finish().expect("gzip into memory")
+        });
+        (
+            [
+                (header::CONTENT_TYPE, "application/javascript"),
+                (header::CONTENT_ENCODING, "gzip"),
+                (header::VARY, "Accept-Encoding"),
+            ],
+            body.clone(),
+        )
+            .into_response()
+    } else {
+        (
+            [
+                (header::CONTENT_TYPE, "application/javascript"),
+                (header::VARY, "Accept-Encoding"),
+            ],
+            JS,
+        )
+            .into_response()
+    }
+}
+
+async fn serve_app_css() -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "application/javascript")],
-        include_str!("ui/spa/spa.js"),
+        [(header::CONTENT_TYPE, "text/css")],
+        include_str!("ui/app.css"),
     )
 }
 
-async fn serve_spa_css() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/css")], include_str!("ui/spa/spa.css"))
+/// `GET /`, `/apps/:name`, `/apps/:name/deploys/:deploy_id`, `/backups`,
+/// `/health`, `/settings`: the Elm admin app's shell. Every one of these
+/// returns the same HTML; the app routes on `location.pathname` and talks
+/// to the JSON API the CLI uses (`src/api.rs`) with the cookie this handler
+/// is already gated behind. The inline script hands the app its flags (the
+/// saved theme, the clock) and carries out its two ports: copying to the
+/// clipboard and switching the theme.
+async fn spa_shell() -> impl IntoResponse {
+    Html(SPA_SHELL)
 }
 
-/// `GET /`, `/apps/:name`, `/apps/:name/deploys/:deploy_id`, `/backups`,
-/// `/health`, `/settings` —
-/// the React admin SPA's shell (see `frontend/`, built once — never on the
-/// server — and its output committed into `src/ui/spa/` like `htmx.min.js`
-/// and `styles.css` above). Every one of these routes returns the exact
-/// same HTML; react-router (client-side) decides which page component to
-/// mount from `location.pathname`, and the SPA talks to the same JSON API
-/// the CLI uses (`src/api.rs`), authenticated with the same
-/// `litehouse_token` cookie this handler is already gated behind, plus a
-/// handful of SPA-only endpoints (`/api/apps/summary`,
-/// `/api/apps/:name/summary`, `/api/apps/:name/metrics`, `/api/apps/:name/backups`, `/api/apps/:name/rollback`,
-/// `/api/apps/:name/restart`, `/api/backups/catalog`,
-/// `/api/metrics/server`, `/api/server/info`, `/api/server/health`).
-async fn spa_shell() -> impl IntoResponse {
-    Html(
-        r##"<!doctype html>
+const SPA_SHELL: &str = r##"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#16191f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f2ed">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="litehouse">
   <title>litehouse</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><polygon points=%2260,24 96,6 96,22%22 fill=%22%23ffd54a%22/><polygon points=%2228,94 72,94 62,84 38,84%22 fill=%22%234a4a4a%22/><polygon points=%2240,84 60,84 55,30 45,30%22 fill=%22%23f4f1e8%22/><polygon points=%2242.5,62 57.5,62 56,50 44,50%22 fill=%22%23d94f4f%22/><rect x=%2242%22 y=%2218%22 width=%2216%22 height=%2212%22 fill=%22%232b2b2b%22/><polygon points=%2240,18 60,18 50,6%22 fill=%22%23d94f4f%22/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><polygon points=%2256,27 96,12 96,40%22 fill=%22%23f2b331%22/><polygon points=%2230,94 70,94 62,86 38,86%22 fill=%22%235b6470%22/><polygon points=%2240,86 60,86 56,38 44,38%22 fill=%22%23f5f2ea%22/><polygon points=%2242.6,68 57.4,68 56.4,56 43.6,56%22 fill=%22%23d9534a%22/><rect x=%2241%22 y=%2234%22 width=%2218%22 height=%224%22 fill=%22%2339414c%22/><rect x=%2244%22 y=%2224%22 width=%2212%22 height=%2210%22 fill=%22%23f2b331%22/><polygon points=%2242,24 58,24 50,15%22 fill=%22%23d9534a%22/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Archivo:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles.css">
-  <link rel="stylesheet" href="/assets/spa.css">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Figtree:wght@400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/app.css">
   <script>
     (function () {
       var t = localStorage.theme ||
         (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
       document.documentElement.dataset.theme = t;
+      var bar = document.querySelector('meta[name="theme-color"]');
+      if (bar) bar.content = t === "dark" ? "#0a0d12" : "#f4f2ed";
     })();
   </script>
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/assets/spa.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var app = Elm.Main.init({ flags: { theme: root.dataset.theme || "light", now: Date.now() } });
+      function copy(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).catch(function () { fallback(text); });
+        } else {
+          fallback(text);
+        }
+      }
+      function fallback(text) {
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(area);
+      }
+      app.ports.out.subscribe(function (m) {
+        if (m.kind === "copy") copy(m.text);
+        if (m.kind === "theme") {
+          root.dataset.theme = m.value;
+          localStorage.theme = m.value;
+          var bar = document.querySelector('meta[name="theme-color"]');
+          if (bar) bar.content = m.value === "dark" ? "#0a0d12" : "#f4f2ed";
+        }
+      });
+    })();
+  </script>
 </body>
-</html>"##,
-    )
-}
+</html>"##;
 
 // ---------------------------------------------------------------------
 // Login
@@ -253,7 +314,9 @@ async fn login_submit(
 
     let mut response = Redirect::to("/").into_response();
     if let Ok(header_value) = axum::http::HeaderValue::from_str(&cookie_value) {
-        response.headers_mut().insert(header::SET_COOKIE, header_value);
+        response
+            .headers_mut()
+            .insert(header::SET_COOKIE, header_value);
     }
     response
 }
@@ -262,7 +325,9 @@ async fn logout() -> Response {
     let mut response = Redirect::to("/login").into_response();
     let cookie = format!("{COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
     if let Ok(header_value) = axum::http::HeaderValue::from_str(&cookie) {
-        response.headers_mut().insert(header::SET_COOKIE, header_value);
+        response
+            .headers_mut()
+            .insert(header::SET_COOKIE, header_value);
     }
     response
 }
@@ -317,16 +382,13 @@ mod tests {
         let response = get(router(state), "/", None).await;
 
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(
-            response.headers().get(header::LOCATION).unwrap(),
-            "/login"
-        );
+        assert_eq!(response.headers().get(header::LOCATION).unwrap(), "/login");
     }
 
     // The three other admin pages (`/apps/:name`, its deploy detail, and
     // `/backups`) are now client routes served by the exact same shell as
     // `/` — see `spa_shell`. They still sit behind the same cookie auth, and
-    // an unknown app/deploy id is a React-side "not found" rather than a
+    // an unknown app/deploy id is a client-side "not found" rather than a
     // routing 404, since the router only knows path shapes, not app names.
     #[tokio::test]
     async fn spa_routes_without_cookie_redirect_to_login() {
@@ -368,9 +430,40 @@ mod tests {
             let response = get(app.clone(), uri, Some(&cookie)).await;
             assert_eq!(response.status(), StatusCode::OK, "uri: {uri}");
             let body = body_string(hyper::body::to_bytes(response.into_body()).await.unwrap());
-            assert!(body.contains(r#"id="root""#), "uri: {uri}");
-            assert!(body.contains("/assets/spa.js"), "uri: {uri}");
+            assert!(body.contains("Elm.Main.init"), "uri: {uri}");
+            assert!(body.contains("/assets/app.js"), "uri: {uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn app_js_is_gzipped_for_browsers_that_accept_it() {
+        let state = test_state().await;
+        let app = router(state);
+
+        let response = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/assets/app.js")
+                    .header(header::ACCEPT_ENCODING, "gzip, deflate, br")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_ENCODING).unwrap(),
+            "gzip"
+        );
+        let gz = hyper::body::to_bytes(response.into_body()).await.unwrap();
+        let mut js = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&gz[..]), &mut js).unwrap();
+        assert!(js.contains("Elm"));
+        assert!(gz.len() < js.len() / 2);
+
+        let plain = get(app, "/assets/app.js", None).await;
+        assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
     }
 
     #[tokio::test]

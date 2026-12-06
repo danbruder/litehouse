@@ -270,6 +270,7 @@ type alias McpConnection =
     , clientName : String
     , readOnly : Bool
     , lastUsedAt : Maybe String
+    , approvedBy : Maybe String
     }
 
 
@@ -485,11 +486,12 @@ healthDecoder =
 
 mcpDecoder : Decoder McpConnection
 mcpDecoder =
-    D.map4 McpConnection
+    D.map5 McpConnection
         (D.field "id" D.string)
         (D.oneOf [ D.field "client_name" D.string, D.succeed "Unnamed client" ])
         (D.oneOf [ D.field "read_only" D.bool, D.succeed False ])
         (opt "last_used_at" D.string)
+        (opt "approved_by" D.string)
 
 
 idDecoder : Decoder String
