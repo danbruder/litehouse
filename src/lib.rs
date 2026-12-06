@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod agent_guide;
 pub mod api;
 pub mod api_client;

@@ -29,7 +29,8 @@ use tokio::sync::RwLock;
 use tracing::instrument;
 
 pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
-    // Everything under /api is protected by the single admin token, except
+    // Everything under /api needs the admin token or a signed-in user's
+    // session (see `crate::auth::admin_auth_middleware`), except
     // the deploy hook, which is authenticated per-app via its own deploy
     // token (see `hook_deploy`) rather than the admin token — GitHub Actions
     // never sees the admin token.
@@ -75,6 +76,10 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/backups/catalog", get(get_backup_catalog))
         .route("/restore", post(run_restore))
         .route("/metrics/server", get(get_server_metrics))
+        .route("/me", get(crate::accounts::me))
+        .route("/users", get(crate::accounts::list).post(crate::accounts::create))
+        .route("/users/:id", delete(crate::accounts::remove))
+        .route("/users/:id/password", post(crate::accounts::change_password))
         .route("/mcp/connections", get(crate::oauth::list_connections))
         .route(
             "/mcp/connections/:id",

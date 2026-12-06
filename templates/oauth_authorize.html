@@ -1,41 +1,44 @@
 {% extends "base.html" %}
 
-{% block title %}connect {{ client_name }} - litehouse{% endblock %}
+{% block title %}Connect {{ client_name }} · litehouse{% endblock %}
+
+{% block signout %}{% if signed_in %}{{ super() }}{% endif %}{% endblock %}
 
 {% block content %}
-<div class="terminal-shell">
-  <div class="login-box">
-    <p class="lede">litehouse://connect</p>
-    <div class="card">
-      <span class="panel-label">authorize</span>
-      {% if let Some(err) = error %}
-      <p class="error">{{ err }}</p>
-      {% endif %}
-      <p><strong>{{ client_name }}</strong> wants to manage this litehouse server through MCP.</p>
-      <p class="muted">It will be able to see apps, deploys and logs. With full access it can also deploy, change env vars, stop and delete apps. You can revoke it any time under settings.</p>
-      <form method="post" action="/oauth/authorize">
-        <input type="hidden" name="client_id" value="{{ client_id }}">
-        <input type="hidden" name="redirect_uri" value="{{ redirect_uri }}">
-        <input type="hidden" name="state" value="{{ state }}">
-        <input type="hidden" name="code_challenge" value="{{ code_challenge }}">
-        <input type="hidden" name="code_challenge_method" value="S256">
-        <input type="hidden" name="response_type" value="code">
-        <input type="hidden" name="resource" value="{{ resource }}">
-        <fieldset>
-          <label><input type="radio" name="access" value="full" {% if !read_only %}checked{% endif %}> full access</label>
-          <label><input type="radio" name="access" value="read" {% if read_only %}checked{% endif %}> read-only (status, deploys, logs)</label>
-        </fieldset>
-        {% if !signed_in %}
-        <label class="field-label" for="token">admin token</label>
-        <div class="prompt-row">
-          <span class="prompt-marker">&gt;</span>
-          <input type="password" id="token" name="token" placeholder="••••••••••••••••" autofocus>
-        </div>
-        {% endif %}
-        <button type="submit" name="decision" value="allow">allow</button>
-        <button type="submit" name="decision" value="deny" class="btn-outline">deny</button>
-      </form>
+<section class="card">
+  <h1>Connect {{ client_name }}</h1>
+  <p class="muted"><strong>{{ client_name }}</strong> wants to manage this server through MCP. It can see apps, deploys and logs. With full access it can also deploy, change env vars, and stop or delete apps. You can revoke it any time under Settings.</p>
+  {% if let Some(err) = error %}
+  <p class="error" role="alert">{{ err }}</p>
+  {% endif %}
+  <form method="post" action="/oauth/authorize">
+    <input type="hidden" name="client_id" value="{{ client_id }}">
+    <input type="hidden" name="redirect_uri" value="{{ redirect_uri }}">
+    <input type="hidden" name="state" value="{{ state }}">
+    <input type="hidden" name="code_challenge" value="{{ code_challenge }}">
+    <input type="hidden" name="code_challenge_method" value="S256">
+    <input type="hidden" name="response_type" value="code">
+    <input type="hidden" name="resource" value="{{ resource }}">
+    <fieldset class="choices">
+      <legend>Access</legend>
+      <label class="choice"><input type="radio" name="access" value="full" {% if !read_only %}checked{% endif %}><span><strong>Full access</strong><small>Deploy, env vars, start, stop, delete</small></span></label>
+      <label class="choice"><input type="radio" name="access" value="read" {% if read_only %}checked{% endif %}><span><strong>Read only</strong><small>Status, deploys, logs</small></span></label>
+    </fieldset>
+    {% if !signed_in %}
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password">
+    <details class="alt inline">
+      <summary>Use the admin token instead</summary>
+      <label for="token">Admin token</label>
+      <input type="password" id="token" name="token" autocomplete="off">
+    </details>
+    {% endif %}
+    <div class="row">
+      <button type="submit" name="decision" value="allow" class="primary">Allow</button>
+      <button type="submit" name="decision" value="deny" class="secondary">Deny</button>
     </div>
-  </div>
-</div>
+  </form>
+</section>
 {% endblock %}

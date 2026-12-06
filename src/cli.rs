@@ -307,6 +307,13 @@ enum Commands {
         command: HealthCheckCmd,
     },
 
+    /// Manage the accounts that sign in to the admin dashboard. Every
+    /// account is a full admin; the admin token keeps working for the CLI
+    Users {
+        #[command(subcommand)]
+        command: UsersCmd,
+    },
+
     /// Run an MCP (Model Context Protocol) server over stdio so AI agents can
     /// manage litehouse apps. Reuses the client config + admin token.
     Mcp {
@@ -338,6 +345,48 @@ enum OsUpdatesCmd {
     /// Install and enable unattended-upgrades (idempotent; also applied by
     /// `lh install` and every `lh upgrade`)
     Enable,
+}
+
+#[derive(Subcommand)]
+enum UsersCmd {
+    /// List accounts
+    List,
+    /// Add an account. Prints a generated password unless --password-stdin
+    Add {
+        username: String,
+        /// Read the password from the first line of stdin instead
+        #[arg(long)]
+        password_stdin: bool,
+    },
+    /// Remove an account and sign it out everywhere
+    Rm { username: String },
+    /// Reset an account's password (signs it out everywhere). Prints a
+    /// generated password unless --password-stdin
+    Passwd {
+        username: String,
+        /// Read the password from the first line of stdin instead
+        #[arg(long)]
+        password_stdin: bool,
+    },
+}
+
+/// A password for `lh users add/passwd`: from stdin, or generated.
+fn new_password(from_stdin: bool) -> Result<(String, bool)> {
+    if from_stdin {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        let pw = line.trim_end_matches(['\r', '\n']).to_string();
+        return Ok((pw, false));
+    }
+    // 20 characters from an unambiguous alphabet: ~100 bits.
+    const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+    let mut bytes = [0u8; 20];
+    rand::fill(&mut bytes);
+    let pw = bytes
+        .iter()
+        .map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char)
+        .collect();
+    Ok((pw, true))
 }
 
 #[derive(Subcommand)]
@@ -842,6 +891,46 @@ pub async fn run() -> Result<()> {
                     }
                     Ok(())
                 }
+                Commands::Users { command } => match command {
+                    UsersCmd::List => {
+                        let users = api_client.list_users().await?;
+                        if users.is_empty() {
+                            println!("No accounts yet. Open the dashboard's /login to create the first one.");
+                        }
+                        for u in users {
+                            println!(
+                                "{:<24} last sign-in: {}",
+                                u["username"].as_str().unwrap_or("?"),
+                                u["last_login_at"].as_str().unwrap_or("never")
+                            );
+                        }
+                        Ok(())
+                    }
+                    UsersCmd::Add { username, password_stdin } => {
+                        let (password, generated) = new_password(password_stdin)?;
+                        let user = api_client.create_user(&username, &password).await?;
+                        let name = user["username"].as_str().unwrap_or(&username).to_string();
+                        println!("Added '{name}'.");
+                        if generated {
+                            println!("Password: {password}");
+                        }
+                        Ok(())
+                    }
+                    UsersCmd::Rm { username } => {
+                        api_client.delete_user(&username).await?;
+                        println!("Removed '{username}'.");
+                        Ok(())
+                    }
+                    UsersCmd::Passwd { username, password_stdin } => {
+                        let (password, generated) = new_password(password_stdin)?;
+                        api_client.set_user_password(&username, &password).await?;
+                        println!("Password for '{username}' changed; their sessions were signed out.");
+                        if generated {
+                            println!("Password: {password}");
+                        }
+                        Ok(())
+                    }
+                },
                 Commands::Domain { command } => match command {
                     DomainCmd::Add { app_name, domain } => {
                         if !crate::models::is_valid_domain(&domain) {

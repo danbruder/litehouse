@@ -1,25 +1,48 @@
 {% extends "base.html" %}
 
-{% block title %}login - litehouse{% endblock %}
+{% block title %}{% if setup %}Set up{% else %}Sign in{% endif %} · litehouse{% endblock %}
+
+{% block signout %}{% endblock %}
 
 {% block content %}
-<div class="terminal-shell">
-  <div class="login-box">
-    <p class="lede">litehouse://admin</p>
-    <div class="card">
-      <span class="panel-label">access</span>
-      {% if let Some(err) = error %}
-      <p class="error">{{ err }}</p>
-      {% endif %}
-      <form method="post" action="/login">
-        <label class="field-label" for="token">admin token</label>
-        <div class="prompt-row">
-          <span class="prompt-marker">&gt;</span>
-          <input type="password" id="token" name="token" placeholder="••••••••••••••••" autofocus>
-        </div>
-        <button type="submit">authenticate</button>
-      </form>
-    </div>
-  </div>
-</div>
+{% if setup %}
+<section class="card">
+  <h1>Create the first account</h1>
+  <p class="muted">The admin token proves you own this server. After this you sign in with your password, and can add other people under Settings.</p>
+  {% if let Some(err) = error %}
+  <p class="error" role="alert">{{ err }}</p>
+  {% endif %}
+  <form method="post" action="/setup">
+    <label for="token">Admin token</label>
+    <input type="password" id="token" name="token" autocomplete="off" required autofocus>
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="password">Password <span class="hint">10 or more characters</span></label>
+    <input type="password" id="password" name="password" autocomplete="new-password" minlength="10" required>
+    <button type="submit" class="primary">Create account</button>
+  </form>
+</section>
+{% else %}
+<section class="card">
+  <h1>Welcome back</h1>
+  {% if let Some(err) = error %}
+  <p class="error" role="alert">{{ err }}</p>
+  {% endif %}
+  <form method="post" action="/login">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required {% if username.is_empty() %}autofocus{% endif %}>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required {% if !username.is_empty() %}autofocus{% endif %}>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
+</section>
+<details class="alt">
+  <summary>Use the admin token instead</summary>
+  <form method="post" action="/login" class="card">
+    <label for="token">Admin token</label>
+    <input type="password" id="token" name="token" autocomplete="off">
+    <button type="submit" class="secondary">Sign in with token</button>
+  </form>
+</details>
+{% endif %}
 {% endblock %}

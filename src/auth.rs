@@ -114,33 +114,64 @@ pub(crate) fn token_authorized(provided: Option<&str>, expected_hash: &str) -> b
     }
 }
 
-/// Accepts `Authorization: Bearer <token>` or a `litehouse_token` cookie (for the UI).
+/// Resolve who a request comes from: the admin token (bearer or the
+/// `litehouse_token` cookie), the server's own loopback token, or a signed-in
+/// user's `litehouse_session` cookie. Also says whether a cookie carried it,
+/// which decides the CSRF check.
+pub(crate) async fn resolve_principal(
+    state: &Arc<RwLock<AppState>>,
+    headers: &axum::http::HeaderMap,
+) -> Option<(crate::accounts::Principal, TokenSource)> {
+    use crate::accounts::Principal;
+    let (expected, pool) = {
+        let s = state.read().await;
+        (s.admin_token_hash.clone(), s.db_pool.clone())
+    };
+    match extract_token(headers) {
+        Some((t, TokenSource::Bearer)) => {
+            if constant_time_eq(&t, internal_token()) || token_authorized(Some(&t), &expected) {
+                return Some((Principal::Admin, TokenSource::Bearer));
+            }
+            // A bearer that isn't the admin token is rejected outright,
+            // even if a session cookie is also present.
+            return None;
+        }
+        Some((t, TokenSource::Cookie)) if token_authorized(Some(&t), &expected) => {
+            return Some((Principal::Admin, TokenSource::Cookie));
+        }
+        _ => {}
+    }
+    let session = crate::accounts::session_cookie_token(headers)?;
+    crate::accounts::session_principal(&pool, &session)
+        .await
+        .map(|p| (p, TokenSource::Cookie))
+}
+
+/// Guards `/api`: accepts the admin token (bearer or cookie), the loopback
+/// token, or a user session cookie, and adds the caller's
+/// [`crate::accounts::Principal`] to the request's extensions.
 pub async fn admin_auth_middleware<B>(
     State(state): State<Arc<RwLock<AppState>>>,
-    req: Request<B>,
+    mut req: Request<B>,
     next: Next<B>,
 ) -> Result<Response, StatusCode> {
-    let expected = state.read().await.admin_token_hash.clone();
-    let extracted = extract_token(req.headers());
-    let token = extracted.as_ref().map(|(t, _)| t.as_str());
-    let internal = matches!(&extracted, Some((t, TokenSource::Bearer)) if constant_time_eq(t, internal_token()));
-    if !internal && !token_authorized(token, &expected) {
+    let Some((principal, source)) = resolve_principal(&state, req.headers()).await else {
         return Err(StatusCode::UNAUTHORIZED);
-    }
+    };
 
     // CSRF guard: a cookie-authenticated non-GET request must be same-origin.
     // Bearer auth (the CLI) carries no browser Origin and is not a CSRF vector
     // — the token is a secret header a cross-site page cannot attach — so it is
     // exempt. Without this, a malicious tenant app on a sibling subdomain could
     // ride the Lax cookie to fire body-less admin POSTs (e.g. /api/restore).
-    let via_cookie = matches!(extracted, Some((_, TokenSource::Cookie)));
-    if via_cookie
+    if source == TokenSource::Cookie
         && req.method() != axum::http::Method::GET
         && !same_origin(req.headers())
     {
         return Err(StatusCode::FORBIDDEN);
     }
 
+    req.extensions_mut().insert(principal);
     Ok(next.run(req).await)
 }
 

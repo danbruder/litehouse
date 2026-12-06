@@ -23,6 +23,10 @@ git add src/ui/app.js
 and fails when the committed `app.js` is stale. The server gzips `app.js`
 once and serves it compressed (about 100 KB instead of 500).
 
+Locally, the first visit to `/login` asks for the admin token your `lh serve`
+printed on first boot and creates an account; after that sign in with the
+password (`litehouse_session` cookie).
+
 You need Elm 0.19.1 and elm-test (`npm install -g elm@0.19.1-6
 elm-test@0.19.1-revision16`). `scripts/elm-packages.sh` puts the Elm packages
 in `~/.elm` by git clone, because Elm's own zipball downloads are refused in
