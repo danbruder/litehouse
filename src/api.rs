@@ -53,6 +53,8 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/apps/:name/domains", get(list_domains))
         .route("/apps/:name/domains", post(add_domain))
         .route("/apps/:name/domains", delete(remove_domain))
+        .route("/apps/:name/backups", get(list_app_backups))
+        .route("/apps/:name/rollback", post(rollback_app))
         .route("/apps/:name/health-check", get(get_health_check))
         .route("/apps/:name/health-check", post(set_health_check))
         .route("/apps/:name/health-check", delete(unset_health_check))
@@ -2261,6 +2263,69 @@ async fn get_backup_catalog(State(state): State<Arc<RwLock<AppState>>>) -> impl 
         Err(e) => {
             tracing::error!("Failed to list backup catalog: {e:#}");
             internal(e).into_response()
+        }
+    }
+}
+
+/// `GET /api/apps/:name/backups` — the app's dated data backups in S3,
+/// newest first, for the app page's Backups tab.
+#[instrument(skip(state))]
+async fn list_app_backups(
+    State(state): State<Arc<RwLock<AppState>>>,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    let pool = state.read().await.db_pool.clone();
+    match db::app::get_by_name(&pool, &name).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return (StatusCode::NOT_FOUND, format!("app '{name}' not found")).into_response(),
+        Err(e) => return internal(e).into_response(),
+    }
+    match crate::backup::list_app_backups(&pool, &name).await {
+        Ok(backups) => Json(backups).into_response(),
+        Err(e) if e.downcast_ref::<crate::backup::BackupError>().is_some() => {
+            (StatusCode::CONFLICT, format!("{e}")).into_response()
+        }
+        Err(e) => {
+            tracing::error!("Failed to list backups for '{name}': {e:#}");
+            internal(format!("{e:#}")).into_response()
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RollbackRequest {
+    date: String,
+}
+
+/// `POST /api/apps/:name/rollback` `{"date": "YYYY-MM-DD"}` — replace the
+/// app's `/data` with its backup from that day, after saving the current
+/// data as today's backup. See `backup::rollback_app`.
+#[instrument(skip(state))]
+async fn rollback_app(
+    State(state): State<Arc<RwLock<AppState>>>,
+    Path(name): Path<String>,
+    Json(req): Json<RollbackRequest>,
+) -> impl IntoResponse {
+    let (pool, docker, locks) = {
+        let s = state.read().await;
+        (s.db_pool.clone(), s.docker.clone(), s.app_locks.clone())
+    };
+    let _guard = crate::commands::server::lock_app(&locks, &name).await;
+
+    match crate::backup::rollback_app(&pool, &docker, &name, &req.date).await {
+        Ok(report) => Json(report).into_response(),
+        Err(e) => {
+            use crate::backup::{BackupError, RollbackError};
+            let status = match e.downcast_ref::<RollbackError>() {
+                Some(RollbackError::AppNotFound(_)) | Some(RollbackError::NoSuchBackup { .. }) => {
+                    StatusCode::NOT_FOUND
+                }
+                Some(RollbackError::InvalidDate(_)) => StatusCode::BAD_REQUEST,
+                None if e.downcast_ref::<BackupError>().is_some() => StatusCode::CONFLICT,
+                None => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            tracing::error!("Rollback of '{name}' to {} failed: {e:#}", req.date);
+            (status, format!("{e:#}")).into_response()
         }
     }
 }

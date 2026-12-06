@@ -76,7 +76,7 @@ change just to update the include path.
   (`Page`, `PageHeader`, `Section`, `Facts`/`Fact`, `Tabs`, `StatusText`,
   `CopyButton`). Tap targets are 44px on phones and shrink at `md`;
   inputs are forced to 16px under `md` so iOS doesn't zoom on focus. The
-  app page is tabbed (`?tab=overview|deploys|logs|settings`) rather than
+  app page is tabbed (`?tab=overview|deploys|logs|backups|settings`) rather than
   one long scroll. Check new UI at 390px wide as well as desktop.
 - `react-router-dom` for client-side routing between the four pages (a
   `BrowserRouter` + `Routes` in `src/App.tsx`) — the server just serves the

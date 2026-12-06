@@ -97,8 +97,8 @@ export function Backups() {
           </ul>
         )}
         <Hint>
-          A day is only stamped once every app backs up with zero failures. Restores stay a CLI operation:{" "}
-          <code>lh restore --yes</code>.
+          A day is only stamped once every app backs up with zero failures. To roll one app back to a date, open
+          the app's Backups tab. Full disaster recovery is <code>lh restore --yes</code>.
         </Hint>
       </Section>
 

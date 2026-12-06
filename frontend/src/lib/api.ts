@@ -115,6 +115,23 @@ export interface GhcrConfig {
   token: string | null;
 }
 
+// `GET /api/apps/:name/backups` — the app's dated /data backups in S3,
+// newest first. `date` is YYYY-MM-DD (UTC).
+export interface AppBackup {
+  date: string;
+  key: string;
+  size_bytes: number;
+  last_modified: string | null;
+}
+
+// `POST /api/apps/:name/rollback`. `safety_backup_date` is the date the
+// pre-rollback data was saved under (null when rolling back to today).
+export interface RollbackReport {
+  restored_date: string;
+  safety_backup_date: string | null;
+  started: boolean;
+}
+
 export interface BackupCatalogEntry {
   id: string;
   app_name: string;
@@ -234,6 +251,12 @@ export const api = {
     }),
   logs: (name: string, lines = 300) =>
     request<string>(`/apps/${encodeURIComponent(name)}/logs?lines=${lines}`),
+  appBackups: (name: string) => request<AppBackup[]>(`/apps/${encodeURIComponent(name)}/backups`),
+  rollback: (name: string, date: string) =>
+    request<RollbackReport>(`/apps/${encodeURIComponent(name)}/rollback`, {
+      method: "POST",
+      body: JSON.stringify({ date }),
+    }),
   backupCatalog: () => request<BackupCatalogEntry[]>("/backups/catalog"),
   backupStatus: () => request<BackupStatus>("/backups/status"),
   runBackup: () => request<BackupReport>("/backups/run", { method: "POST" }),

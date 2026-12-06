@@ -876,6 +876,7 @@ async fn run_restore_container(
     app_id: &str,
     stage_dir: &Path,
     uid_gid: Option<(u32, u32)>,
+    wipe_existing: bool,
 ) -> Result<()> {
     crate::volume::ensure_utility_image(docker).await?;
     let stage_dir_str = stage_dir
@@ -888,9 +889,19 @@ async fn run_restore_container(
         Some((uid, gid)) => format!("chown -R {uid}:{gid} /data"),
         None => "chmod -R a+rwX /data".to_string(),
     };
+    // A point-in-time rollback clears /data first so files (and stale
+    // SQLite -wal/-shm files) written after the backup don't survive next
+    // to the restored data. blobs/ is kept: blob backups are cumulative,
+    // not dated, so the volume's copy is the most complete one.
+    let wipe = if wipe_existing {
+        "find /data -mindepth 1 -maxdepth 1 ! -name blobs -exec rm -rf {} +"
+    } else {
+        ""
+    };
     let script = format!(
         r#"set -e
 mkdir -p /data
+{wipe}
 if [ -f /restore/files.tar.gz ]; then tar xzf /restore/files.tar.gz -C /data; fi
 if [ -d /restore/dbs ]; then cp -a /restore/dbs/. /data/; fi
 if [ -d /restore/blobs ]; then mkdir -p /data/blobs && cp -a /restore/blobs/. /data/blobs/; fi
@@ -1083,7 +1094,7 @@ async fn restore_app(
             .await
             .context("failed to create app volume")?;
 
-        run_restore_container(docker, &app.id, &stage_dir, uid_gid).await
+        run_restore_container(docker, &app.id, &stage_dir, uid_gid, false).await
     }
     .await;
     let _ = std::fs::remove_dir_all(&stage_dir);
@@ -1203,9 +1214,262 @@ pub async fn restore_all(pool: &Pool<Sqlite>, docker: &Docker) -> Result<Restore
     Ok(RestoreReport { restored, skipped })
 }
 
+// ---------------------------------------------------------------------
+// Per-app rollback to a dated backup (admin dashboard's Backups tab)
+// ---------------------------------------------------------------------
+
+/// One dated app-data backup available in S3.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AppBackup {
+    /// `YYYY-MM-DD` (UTC) — the day the backup was taken, and what
+    /// [`rollback_app`] takes to pick it.
+    pub date: String,
+    pub key: String,
+    pub size_bytes: i64,
+    /// When the object was last written (RFC 3339), if S3 reported it. A
+    /// same-day manual backup or pre-rollback snapshot overwrites the day's
+    /// key, so this can be later than the date's nightly run.
+    pub last_modified: Option<String>,
+}
+
+/// Outcome of [`rollback_app`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RollbackReport {
+    /// The backup date the app's data now matches.
+    pub restored_date: String,
+    /// The date under which the app's data from just before the rollback
+    /// was saved (today), so the rollback itself can be undone. `None` when
+    /// rolling back to today's backup, which would overwrite it.
+    pub safety_backup_date: Option<String>,
+    /// Whether the app was started again. A stopped app stays stopped.
+    pub started: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RollbackError {
+    #[error("app '{0}' not found")]
+    AppNotFound(String),
+    #[error("invalid backup date '{0}', expected YYYY-MM-DD")]
+    InvalidDate(String),
+    #[error("no backup of '{app}' from {date}")]
+    NoSuchBackup { app: String, date: String },
+}
+
+/// Is `date` a real `YYYY-MM-DD` calendar date? It's spliced into an S3 key,
+/// so nothing else (no `/`, no `..`) may get through.
+pub fn valid_backup_date(date: &str) -> bool {
+    date.len() == 10 && chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok()
+}
+
+/// The date of a dated app backup key (`{app_prefix}YYYY-MM-DD.tar.gz`),
+/// or `None` for anything else under the prefix.
+pub fn backup_date_from_key(app_prefix: &str, key: &str) -> Option<String> {
+    let date = key.strip_prefix(app_prefix)?.strip_suffix(".tar.gz")?;
+    valid_backup_date(date).then(|| date.to_string())
+}
+
+/// List an app's dated backups in S3, newest first. Reads S3 rather than
+/// the `backup` catalog table: S3 is what a rollback restores from, and the
+/// catalog can miss backups taken before a disaster-recovery reinstall.
+#[instrument(skip(pool))]
+pub async fn list_app_backups(pool: &Pool<Sqlite>, app_name: &str) -> Result<Vec<AppBackup>> {
+    let s3_config = db::system_config::get_s3_config(pool)
+        .await?
+        .ok_or(BackupError::S3ConfigMissing)?;
+    let client = s3_client(&s3_config);
+    let bucket = s3_config.bucket.as_str();
+    let app_prefix = app_prefix_root(s3_config.path_prefix.as_deref(), app_name);
+
+    let mut backups = Vec::new();
+    let mut continuation_token: Option<String> = None;
+    loop {
+        let mut req = client.list_objects_v2().bucket(bucket).prefix(&app_prefix);
+        if let Some(token) = &continuation_token {
+            req = req.continuation_token(token.clone());
+        }
+        let resp = req
+            .send()
+            .await
+            .with_context(|| format!("failed to list s3://{bucket}/{app_prefix}"))?;
+        for obj in resp.contents() {
+            let Some(key) = obj.key() else { continue };
+            let Some(date) = backup_date_from_key(&app_prefix, key) else { continue };
+            backups.push(AppBackup {
+                date,
+                key: key.to_string(),
+                size_bytes: obj.size().unwrap_or(0),
+                last_modified: obj
+                    .last_modified()
+                    .and_then(|t| chrono::DateTime::from_timestamp(t.secs(), t.subsec_nanos()))
+                    .map(|t| t.to_rfc3339()),
+            });
+        }
+        if resp.is_truncated().unwrap_or(false) {
+            continuation_token = resp.next_continuation_token().map(|s| s.to_string());
+        } else {
+            break;
+        }
+    }
+    backups.sort_by(|a, b| b.date.cmp(&a.date));
+    Ok(backups)
+}
+
+/// Roll one app's `/data` back to its backup from `date`.
+///
+/// Order, so a failure leaves the app as it was for as long as possible:
+/// 1. Download and unpack the chosen backup (app untouched).
+/// 2. Back up the app's current data under today's date, so the rollback
+///    can itself be undone by rolling forward to today. Skipped when `date`
+///    is today (that would overwrite the backup being restored). If this
+///    fails, nothing is changed.
+/// 3. Stop and remove the container, clear `/data` (except `blobs/`, whose
+///    backups are cumulative rather than dated) and unpack the backup.
+/// 4. Start the app again, unless the operator had stopped it: a stopped
+///    app stays stopped, as with `restore_all`.
+///
+/// Callers should hold the app's lock (see `commands::server::lock_app`).
+#[instrument(skip(pool, docker))]
+pub async fn rollback_app(
+    pool: &Pool<Sqlite>,
+    docker: &Docker,
+    app_name: &str,
+    date: &str,
+) -> Result<RollbackReport> {
+    if !valid_backup_date(date) {
+        return Err(RollbackError::InvalidDate(date.to_string()).into());
+    }
+    let app = db::app::get_by_name(pool, app_name)
+        .await?
+        .ok_or_else(|| RollbackError::AppNotFound(app_name.to_string()))?;
+    validate_app_name_for_shell(&app.name)?;
+
+    let _guard = BACKUP_LOCK.lock().await;
+
+    let s3_config = db::system_config::get_s3_config(pool)
+        .await?
+        .ok_or(BackupError::S3ConfigMissing)?;
+    let client = s3_client(&s3_config);
+    let bucket = s3_config.bucket.clone();
+    let prefix = s3_config.path_prefix.clone();
+
+    let key = app_backup_key(prefix.as_deref(), &app.name, date);
+    let keys = list_keys(&client, &bucket, &app_prefix_root(prefix.as_deref(), &app.name)).await?;
+    if !keys.contains(&key) {
+        return Err(RollbackError::NoSuchBackup {
+            app: app.name.clone(),
+            date: date.to_string(),
+        }
+        .into());
+    }
+
+    let backups_dir = config::get_backups_dir().context("failed to resolve backups directory")?;
+    let stage_dir = backups_dir.join("rollback").join(&app.name);
+    let _ = std::fs::remove_dir_all(&stage_dir);
+    std::fs::create_dir_all(&stage_dir)
+        .with_context(|| format!("failed to create rollback staging dir {}", stage_dir.display()))?;
+
+    let result = async {
+        // --- 1. Stage the backup. ---
+        let tarball_path = stage_dir.join("backup.tar.gz");
+        download_file(&client, &bucket, &key, &tarball_path)
+            .await
+            .context("failed to download backup")?;
+        extract_outer_tarball(&tarball_path, &stage_dir)?;
+        let _ = std::fs::remove_file(&tarball_path);
+
+        let uid_gid = match &app.image {
+            Some(image) => volume::discover_image_user(docker, image)
+                .await
+                .context("failed to discover image user")?,
+            None => None,
+        };
+
+        // --- 2. Safety backup of the current data. ---
+        let today = today();
+        let safety_backup_date = if date == today {
+            None
+        } else {
+            backup_app(
+                pool,
+                docker,
+                &client,
+                &bucket,
+                prefix.as_deref(),
+                &today,
+                &backups_dir,
+                &app.id,
+                &app.name,
+            )
+            .await
+            .context("couldn't back up the current data first, so nothing was rolled back")?;
+            Some(today)
+        };
+
+        // --- 3. Replace the data. ---
+        docker::stop_and_remove_container(docker, &app.name)
+            .await
+            .context("failed to stop the app before rolling back")?;
+        volume::create_app_volume(docker, &app.id)
+            .await
+            .context("failed to create app volume")?;
+        run_restore_container(docker, &app.id, &stage_dir, uid_gid, true).await?;
+
+        Ok::<_, anyhow::Error>(safety_backup_date)
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&stage_dir);
+    let safety_backup_date = result?;
+
+    // --- 4. Bring it back, unless it was stopped on purpose. ---
+    let started = match (&app.image, app.state == crate::models::AppState::Stopped) {
+        (Some(image), false) => {
+            start_container(pool, docker, &app, image)
+                .await
+                .context("data was rolled back but the app failed to start")?;
+            if let Err(e) = caddy::sync_configuration(docker, pool).await {
+                warn!("Caddy sync failed after rollback: {e:#}");
+            }
+            true
+        }
+        _ => {
+            info!(app = %app.name, "rolled back data; app was stopped or has no image, leaving it stopped");
+            false
+        }
+    };
+
+    info!(app = %app.name, date, ?safety_backup_date, started, "rolled back app data");
+    Ok(RollbackReport {
+        restored_date: date.to_string(),
+        safety_backup_date,
+        started,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_dates_from_keys() {
+        let p = "prod/apps/hello/";
+        assert_eq!(
+            backup_date_from_key(p, "prod/apps/hello/2026-12-05.tar.gz").as_deref(),
+            Some("2026-12-05")
+        );
+        assert_eq!(backup_date_from_key(p, "prod/apps/hello/notes.txt"), None);
+        assert_eq!(backup_date_from_key(p, "prod/apps/hello/2026-13-40.tar.gz"), None);
+        assert_eq!(backup_date_from_key(p, "prod/apps/other/2026-12-05.tar.gz"), None);
+        assert_eq!(backup_date_from_key(p, "prod/apps/hello/x/2026-12-05.tar.gz"), None);
+    }
+
+    #[test]
+    fn backup_date_validation_rejects_paths() {
+        assert!(valid_backup_date("2026-12-05"));
+        assert!(!valid_backup_date("2026-12-5"));
+        assert!(!valid_backup_date("../2026-12-05"));
+        assert!(!valid_backup_date("2026-12-05/x"));
+        assert!(!valid_backup_date(""));
+    }
 
     #[test]
     fn s3_key_layout() {
