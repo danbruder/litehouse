@@ -65,9 +65,7 @@ export interface Deploy {
   log: string;
 }
 
-// Values are never rendered once saved (see AppDetail's env card) even
-// though this endpoint returns them — matching the old HTMX page's
-// behavior of only ever displaying keys.
+// AppDetail's env card masks values until the user reveals one.
 export interface EnvVar {
   key: string;
   value: string;
