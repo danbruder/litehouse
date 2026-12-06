@@ -334,7 +334,7 @@ function McpSection() {
       <div className="px-4 py-4 md:px-5">
         <p className="m-0 mb-4 text-sm text-ink-2">
           Let Claude deploy and manage apps here. The web, desktop and mobile apps sign in with OAuth: you approve
-          once with your admin token, and can revoke access below.
+          once by signing in, and can revoke access below.
         </p>
         <Snippet
           label="Connector URL"
@@ -390,7 +390,8 @@ function McpSection() {
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-ink">{c.client_name}</div>
                   <div className="text-xs text-ink-3">
-                    {c.read_only ? "read-only" : "full access"} · last used{" "}
+                    {c.read_only ? "read-only" : "full access"}
+                    {c.approved_by ? ` · by ${c.approved_by}` : ""} · last used{" "}
                     {c.last_used_at ? relativeTime(c.last_used_at) : "never"}
                   </div>
                 </div>
@@ -411,11 +412,165 @@ function McpSection() {
   );
 }
 
+// Everyone with an account is a full admin. The server refuses deleting
+// your own account; the CLI (`lh users`) and the admin token stay as the
+// way back in.
+function AccountsSection() {
+  const qc = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const { data, error, isLoading, refetch } = useQuery({ queryKey: ["users"], queryFn: api.users });
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const myId = me.data?.user?.id;
+
+  const add = useMutation({
+    mutationFn: () => api.createUser(username.trim(), password),
+    onSuccess: (u) => {
+      toast.success(`Added ${u.username}`);
+      setUsername("");
+      setPassword("");
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (err: Error) => toast.error("Couldn't add account", { description: err.message }),
+  });
+  const remove = useMutation({
+    mutationFn: api.deleteUser,
+    onSuccess: () => {
+      toast.success("Account removed");
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (err: Error) => toast.error("Couldn't remove account", { description: err.message }),
+  });
+  const change = useMutation({
+    mutationFn: () => api.changePassword(myId ?? "", next, current),
+    onSuccess: () => {
+      toast.success("Password changed. Your other sessions were signed out.");
+      setCurrent("");
+      setNext("");
+    },
+    onError: (err: Error) => toast.error("Couldn't change password", { description: err.message }),
+  });
+
+  return (
+    <Section title="Accounts" flush>
+      <div className="px-4 pt-4 md:px-5">
+        <Muted>
+          {me.data?.user
+            ? `Signed in as ${me.data.user.username}.`
+            : "Signed in with the admin token."}{" "}
+          Everyone listed here can manage this server.
+        </Muted>
+      </div>
+      {error ? (
+        <div className="px-4 py-3">
+          <ErrorNote error={error} what="accounts" onRetry={() => refetch()} />
+        </div>
+      ) : isLoading ? (
+        <Muted className="px-4 py-4 md:px-5">loading…</Muted>
+      ) : (
+        <ul className="m-0 mt-2 list-none p-0">
+          {(data ?? []).map((u) => (
+            <li
+              key={u.id}
+              className="flex min-h-[56px] items-center justify-between gap-3 border-0 border-t border-solid border-rule px-4 py-2 md:px-5"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-ink">
+                  {u.username}
+                  {u.id === myId ? <span className="font-normal text-ink-3"> (you)</span> : null}
+                </div>
+                <div className="text-xs text-ink-3">
+                  last sign-in {u.last_login_at ? relativeTime(u.last_login_at) : "never"}
+                </div>
+              </div>
+              {u.id !== myId ? (
+                <ConfirmButton
+                  variant="ghost"
+                  confirmLabel="remove"
+                  disabled={remove.isPending}
+                  onConfirm={() => remove.mutate(u.id)}
+                >
+                  remove
+                </ConfirmButton>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form
+        className="flex flex-col gap-2 border-0 border-t border-solid border-rule px-4 py-4 sm:flex-row sm:items-center md:px-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (username.trim() && password) add.mutate();
+        }}
+      >
+        <input
+          type="text"
+          placeholder="username"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          className="sm:flex-1"
+        />
+        <input
+          type="password"
+          placeholder="password (10+ characters)"
+          autoComplete="new-password"
+          minLength={10}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="sm:flex-1"
+        />
+        <Button variant="outline" size="md" type="submit" disabled={add.isPending || !username.trim() || password.length < 10}>
+          add
+        </Button>
+      </form>
+
+      {myId ? (
+        <form
+          className="flex flex-col gap-2 border-0 border-t border-solid border-rule px-4 py-4 sm:flex-row sm:items-center md:px-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (current && next.length >= 10) change.mutate();
+          }}
+        >
+          <input
+            type="password"
+            placeholder="current password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            className="sm:flex-1"
+          />
+          <input
+            type="password"
+            placeholder="new password"
+            autoComplete="new-password"
+            minLength={10}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            className="sm:flex-1"
+          />
+          <Button variant="outline" size="md" type="submit" disabled={change.isPending || !current || next.length < 10}>
+            change password
+          </Button>
+        </form>
+      ) : null}
+    </Section>
+  );
+}
+
 export function Settings() {
   return (
     <Page>
       <PageHeader title="Settings" />
       <ServerSection />
+      <AccountsSection />
       <McpSection />
       <S3Section />
       <GhcrSection />

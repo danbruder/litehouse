@@ -36,10 +36,11 @@ cargo run -- serve
 cd frontend && npm run dev
 ```
 
-Open the URL Vite prints (typically `http://localhost:5173`). Log in with
-the admin token your local `lh serve` printed on first boot — the cookie
-Vite's proxy forwards is the same one the real admin UI uses, so there's no
-separate auth setup.
+Open the URL Vite prints (typically `http://localhost:5173`). The first
+visit to `/login` asks for the admin token your local `lh serve` printed on
+first boot and creates an account; after that sign in with the password.
+The `litehouse_session` cookie Vite's proxy forwards is the same one the
+real admin UI uses, so there's no separate auth setup.
 
 ## Shipping a change
 

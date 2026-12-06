@@ -221,9 +221,34 @@ export interface McpConnection {
   read_only: boolean;
   created_at: string | null;
   last_used_at: string | null;
+  approved_by: string | null;
+}
+
+// Accounts that sign in to this dashboard (src/accounts.rs). `via` is
+// "token" when the browser signed in with the admin token instead.
+export interface Me {
+  user: { id: string; username: string } | null;
+  via: "session" | "token";
+}
+
+export interface User {
+  id: string;
+  username: string;
+  created_at: string | null;
+  last_login_at: string | null;
 }
 
 export const api = {
+  me: () => request<Me>("/me"),
+  users: () => request<User[]>("/users"),
+  createUser: (username: string, password: string) =>
+    request<User>("/users", { method: "POST", body: JSON.stringify({ username, password }) }),
+  deleteUser: (id: string) => request<void>(`/users/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  changePassword: (id: string, password: string, current_password?: string) =>
+    request<void>(`/users/${encodeURIComponent(id)}/password`, {
+      method: "POST",
+      body: JSON.stringify({ password, current_password }),
+    }),
   mcpConnections: () => request<McpConnection[]>("/mcp/connections"),
   revokeMcpConnection: (id: string) =>
     request<void>(`/mcp/connections/${encodeURIComponent(id)}`, { method: "DELETE" }),

@@ -49,6 +49,8 @@ askama = "0.16"
 # Caddy's admin API over its unix socket.
 hyper = "0.14"
 hyperlocal = "0.8"
+# Account passwords (src/accounts.rs). Pure Rust; salts come from `rand`.
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
 
 [dev-dependencies]
 serde_yaml = "0.9"
@@ -71,3 +73,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Password hashing (src/accounts.rs) is deliberately slow; unoptimized it
+# takes seconds per login in dev/test builds. These two crates are small.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

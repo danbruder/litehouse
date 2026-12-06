@@ -358,7 +358,10 @@ pub async fn execute(
     // hash.
     println!("\n{}", "=".repeat(60));
     println!("✓ litehouse installed");
-    println!("  admin UI:  https://{}.{}", admin_label, domain);
+    println!(
+        "  admin UI:  https://{}.{} (first visit: create your account with the token)",
+        admin_label, domain
+    );
     println!(
         "  connect:   lh connect https://{}.{} --token {}",
         admin_label, domain, admin_token

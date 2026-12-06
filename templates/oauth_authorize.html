@@ -26,11 +26,23 @@
           <label><input type="radio" name="access" value="read" {% if read_only %}checked{% endif %}> read-only (status, deploys, logs)</label>
         </fieldset>
         {% if !signed_in %}
-        <label class="field-label" for="token">admin token</label>
+        <label class="field-label" for="username">username</label>
         <div class="prompt-row">
           <span class="prompt-marker">&gt;</span>
-          <input type="password" id="token" name="token" placeholder="••••••••••••••••" autofocus>
+          <input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
         </div>
+        <label class="field-label" for="password">password</label>
+        <div class="prompt-row">
+          <span class="prompt-marker">&gt;</span>
+          <input type="password" id="password" name="password" autocomplete="current-password">
+        </div>
+        <details class="token-signin">
+          <summary class="muted">use the admin token instead</summary>
+          <div class="prompt-row">
+            <span class="prompt-marker">&gt;</span>
+            <input type="password" id="token" name="token" placeholder="••••••••••••••••" autocomplete="off">
+          </div>
+        </details>
         {% endif %}
         <button type="submit" name="decision" value="allow">allow</button>
         <button type="submit" name="decision" value="deny" class="btn-outline">deny</button>

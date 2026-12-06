@@ -435,6 +435,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_user_can_approve_with_their_password_and_deleting_them_revokes_it() {
+        let (base, state) = spawn_server().await;
+        let pool = state.read().await.db_pool.clone();
+        let user = match crate::accounts::create_user(&pool, "amy", "password123", false).await {
+            Ok(u) => u,
+            Err(_) => panic!("create user"),
+        };
+        let http = no_redirects();
+        let reg: Value = http.post(format!("{base}/oauth/register"))
+            .json(&json!({ "client_name": "Claude", "redirect_uris": [CALLBACK] }))
+            .send().await.unwrap().json().await.unwrap();
+        let client_id = reg["client_id"].as_str().unwrap().to_string();
+        let verifier = "a-very-long-pkce-verifier-0123456789-abcdefghijklmnop";
+        let challenge = crate::oauth::tests_support::pkce(verifier);
+        let host = base.trim_start_matches("http://").to_string();
+        let approve = |password: &'static str| {
+            let (http, base, host, client_id, challenge) =
+                (http.clone(), base.clone(), host.clone(), client_id.clone(), challenge.clone());
+            async move {
+                http.post(format!("{base}/oauth/authorize"))
+                    .header("origin", &base)
+                    .header("host", host)
+                    .form(&[
+                        ("client_id", client_id.as_str()),
+                        ("redirect_uri", CALLBACK),
+                        ("code_challenge", &challenge),
+                        ("access", "full"),
+                        ("username", "amy"),
+                        ("password", password),
+                        ("decision", "allow"),
+                    ])
+                    .send().await.unwrap()
+            }
+        };
+        let wrong = approve("wrong password").await;
+        assert_eq!(wrong.status(), 200);
+        assert!(wrong.text().await.unwrap().contains("Wrong username or password"));
+
+        let ok = approve("password123").await;
+        assert_eq!(ok.status(), 303);
+        let location = ok.headers()["location"].to_str().unwrap().to_string();
+        let code = location.split(['?', '&']).find_map(|kv| kv.strip_prefix("code=")).unwrap().to_string();
+        let tokens: Value = http.post(format!("{base}/oauth/token"))
+            .form(&[
+                ("grant_type", "authorization_code"),
+                ("code", code.as_str()),
+                ("client_id", client_id.as_str()),
+                ("redirect_uri", CALLBACK),
+                ("code_verifier", verifier),
+            ])
+            .send().await.unwrap().json().await.unwrap();
+        let access = tokens["access_token"].as_str().unwrap();
+        let ok = rpc(&base, access, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await;
+        assert_eq!(ok.status(), 200);
+
+        let conns: Value = reqwest::Client::new().get(format!("{base}/api/mcp/connections"))
+            .bearer_auth(ADMIN).send().await.unwrap().json().await.unwrap();
+        assert_eq!(conns[0]["approved_by"], "amy");
+
+        crate::accounts::delete_user(&pool, &user.id).await.unwrap();
+        let gone = rpc(&base, access, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).await;
+        assert_eq!(gone.status(), 401);
+    }
+
+    #[tokio::test]
     async fn oauth_read_only_grant_hides_write_tools_and_can_be_revoked() {
         let (base, _) = spawn_server().await;
         let tokens = oauth_flow(&base, "read").await;
