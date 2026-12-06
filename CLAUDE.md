@@ -44,9 +44,12 @@ cargo test
 # grouped security PR per ecosystem when an advisory lands; security.yml runs
 # cargo-audit and npm audit on lockfile PRs and weekly (Wed), plus a Trivy
 # scan of the deployed images; scheduled-rebuild.yml redeploys main on Tuesday
-# unless a merge already did in the last 6 days. CI is PR-only and a
+# unless a merge already did in the last 6 days. CI checks PRs only and a
 # "changes" job skips the Rust or frontend job when a PR doesn't touch it;
-# release.yml builds only linux/x86_64 (the droplet's platform), tags included. Keep CI minutes in mind
+# on main, ci.yml's warm-cache job only saves the dependency cache PRs restore
+# (PRs can't read each other's caches, so without it every PR builds cold).
+# release.yml builds only linux/x86_64 (the droplet's platform), tags included,
+# binary + image in one job. Keep CI minutes in mind
 # when adding workflows. Accepted advisories live in .cargo/audit.toml,
 # each with a reason. `lh upgrade` re-pulls caddy:latest + helper images and
 # the server recreates Caddy when its image changed. When bumping alpine,

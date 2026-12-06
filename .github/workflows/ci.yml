@@ -1,9 +1,14 @@
 name: CI
 
-# PRs only. A merge to main is already built and deployed by release.yml, and
-# re-running the full suite on the exact tree the PR just tested buys nothing.
+# PRs run the checks. A merge to main is already built and deployed by
+# release.yml, and re-running the full suite on the exact tree the PR just
+# tested buys nothing, so on main this only warms the dependency cache that PR
+# runs restore (GitHub only lets PRs read caches saved on the base branch, so
+# without it every PR compiled all ~400 crates from scratch).
 on:
   pull_request:
+  push:
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -22,6 +27,7 @@ jobs:
   # pay for a 5-minute Rust build and test run. Plain git, no extra action.
   changes:
     name: Detect changed areas
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
@@ -64,12 +70,13 @@ jobs:
           components: clippy
 
       # Caches the registry and compiled dependencies (not litehouse itself),
-      # keyed on Cargo.lock + toolchain, and re-saves when they change.
-      # Only main saves, so PR runs restore main's warm cache instead of each
+      # keyed on Cargo.lock + toolchain. warm-cache (below, on main) saves it
+      # under the same shared-key; PR runs only restore, instead of each
       # writing its own copy into the 10 GB repo cache limit.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: ci-dev
+          save-if: false
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
@@ -87,6 +94,32 @@ jobs:
       # Tests marked #[ignore] (MinIO round-trips) stay skipped.
       - name: Tests
         run: cargo test
+
+  # Push to main: make sure a dependency cache exists for this Cargo.lock +
+  # toolchain. When main already has one (most merges) this is a ~20s restore
+  # and exit; after a lockfile or toolchain change it compiles the deps for
+  # both clippy and tests (~3 min) once, so the next PRs start warm.
+  warm-cache:
+    name: Warm Rust dependency cache
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - id: cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-dev
+
+      - name: Build dependencies for clippy and tests
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cargo clippy --all-targets
+          cargo test --no-run
 
   frontend:
     name: Admin UI (typecheck + committed build)

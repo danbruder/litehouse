@@ -17,31 +17,29 @@ on:
   workflow_dispatch:
 
 jobs:
-  # Only the platform the server runs on (DigitalOcean droplets are
-  # linux/x86_64) is built, for every kind of run including tags: no arm64,
-  # no macOS. To bring a platform back, add a matrix entry (arm64 needs
-  # `ubuntu-24.04-arm`, a `docker_arch: arm64` image context, and
-  # `linux/arm64` in publish-image's platforms; ring's C/assembly makes
-  # cross-compiling to musl painful, so build natively).
+  # One job builds the binary and publishes the image: only the platform the
+  # server runs on (DigitalOcean droplets are linux/x86_64) is built, for every
+  # kind of run including tags. No arm64, no macOS, and no separate image job
+  # (that cost a runner spin-up, buildx setup and an artifact round trip for a
+  # one-line Dockerfile). To bring arm64 back, build it natively on
+  # `ubuntu-24.04-arm` (ring's C/assembly makes cross-compiling to musl
+  # painful) and go back to a matrix plus a multi-arch publish job.
   build:
-    strategy:
-      matrix:
-        include:
-          - os: linux
-            arch: x86_64
-            docker_arch: amd64
-            target: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
     # Back-to-back merges to main: a newer commit's build cancels the older
-    # one still in flight (its publish/deploy jobs then skip). Tag builds are
-    # never cancelled, and the deploy jobs have their own non-cancelling
+    # one still in flight (its deploy job then skips). Tag builds are never
+    # cancelled, and the deploy jobs have their own non-cancelling
     # concurrency group, so a running `lh upgrade` is never interrupted.
     concurrency:
-      group: release-build-${{ github.ref }}-${{ matrix.os }}-${{ matrix.arch }}
+      group: release-build-${{ github.ref }}
       cancel-in-progress: ${{ github.ref_type != 'tag' }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
+    env:
+      TARGET: x86_64-unknown-linux-musl
+      DOCKER_ARCH: amd64
+      ASSET: litehouse-linux-x86_64.tar.gz
 
     steps:
       - name: Checkout repository
@@ -50,97 +48,26 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ env.TARGET }}
 
+      # The runner image usually has fresh enough package lists; only pay for
+      # `apt-get update` (~7s) when the install fails without it.
       - name: Install musl-tools
-        if: matrix.os == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+        run: |
+          sudo apt-get install -y --no-install-recommends musl-tools \
+            || { sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools; }
 
-      # Registry + compiled dependencies per target (rust-cache adds the
-      # Cargo.lock and toolchain hashes to the key).
+      # Registry + compiled dependencies (rust-cache adds the Cargo.lock and
+      # toolchain hashes to the key). Saved by main, restored by tags too.
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ env.TARGET }}
 
       - name: Build release binary
-        run: |
-          if [ "${{ matrix.os }}" = linux ]; then export TARGET_CC=musl-gcc; fi
-          cargo build --release --target ${{ matrix.target }}
-
-      - name: Package binary
-        run: |
-          ASSET=litehouse-${{ matrix.os }}-${{ matrix.arch }}.tar.gz
-          mkdir -p dist
-          cp target/${{ matrix.target }}/release/lh dist/
-          cd dist
-          tar -czvf "$ASSET" lh
-          shasum -a 256 "$ASSET" > "$ASSET.sha256"
-          rm lh
-
-      - name: Upload release assets
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/
-          retention-days: 1
-
-      - name: Stage image build context
-        if: matrix.os == 'linux'
-        run: |
-          mkdir -p image-context/${{ matrix.docker_arch }}
-          cp target/${{ matrix.target }}/release/lh image-context/${{ matrix.docker_arch }}/lh
-
-      - name: Upload image build context
-        if: matrix.os == 'linux'
-        uses: actions/upload-artifact@v7
-        with:
-          name: image-context-${{ matrix.docker_arch }}
-          path: image-context/
-          retention-days: 1
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    permissions:
-      contents: write
-
-    steps:
-      - name: Download release assets
-        uses: actions/download-artifact@v8
-        with:
-          pattern: dist-*
-          path: dist
-          merge-multiple: true
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*
-          generate_release_notes: true
-
-  publish-image:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-      actions: read # artifact download from the build job
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Download image build contexts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: image-context-*
-          path: image-context
-          merge-multiple: true
-
-      - name: Stage Dockerfile
-        run: cp Dockerfile image-context/Dockerfile
+        env:
+          TARGET_CC: musl-gcc
+        run: cargo build --release --target "$TARGET"
 
       # Tag pushes publish `:<version>` (leading v stripped) and `:latest`.
       # Main pushes and manual runs publish `:sha-<short>` and `:edge` so `:latest` keeps
@@ -166,6 +93,13 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           fi
 
+      # The Dockerfile copies ${TARGETARCH}/lh, so stage the binary there.
+      - name: Stage image build context
+        run: |
+          mkdir -p "image-context/$DOCKER_ARCH"
+          cp "target/$TARGET/release/lh" "image-context/$DOCKER_ARCH/lh"
+          cp Dockerfile image-context/Dockerfile
+
       - name: Log in to GHCR
         uses: docker/login-action@v4
         with:
@@ -173,19 +107,54 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
+      # Single platform, so the runner's built-in BuildKit (docker driver) is
+      # enough; no setup-buildx-action container to boot.
       - name: Build and push server image
         uses: docker/build-push-action@v7
         with:
           context: image-context
-          platforms: linux/amd64
+          platforms: linux/${{ env.DOCKER_ARCH }}
           push: true
           tags: ${{ steps.version.outputs.tags }}
 
+      - name: Package binary
+        if: github.ref_type == 'tag'
+        run: |
+          mkdir -p dist
+          tar -czf "dist/$ASSET" -C "target/$TARGET/release" lh
+          (cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256")
+
+      - name: Upload release assets
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-linux-x86_64
+          path: dist/
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
+
   deploy:
-    needs: [release, publish-image]
+    needs: release
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     # Shared with deploy-commit: ./release.sh pushes main and the tag
@@ -228,7 +197,7 @@ jobs:
   # --image-tag sha-<short>`, then report the running image. The next step
   # fails the job unless that is this commit's image.
   deploy-commit:
-    needs: publish-image
+    needs: build
     runs-on: ubuntu-latest
     if: github.ref_type != 'tag'
     concurrency:
