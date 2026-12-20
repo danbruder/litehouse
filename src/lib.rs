@@ -19,6 +19,7 @@ pub mod metrics;
 pub mod models;
 pub mod oauth;
 pub mod provision;
+pub mod reboot;
 pub mod restart;
 pub mod server_health;
 pub mod storage;

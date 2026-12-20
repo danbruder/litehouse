@@ -11,8 +11,10 @@ import Html exposing (Html, a, button, code, div, li, p, span, strong, text, ul)
 import Html.Attributes exposing (attribute, class, classList, href, id, type_)
 import Html.Events exposing (onClick)
 import Icon
-import Page exposing (Ctx, Out(..), Remote(..))
+import Page exposing (Ctx, Out(..), Remote(..), Tone(..))
+import Process
 import Set exposing (Set)
+import Task
 import Time
 import Ui
 
@@ -21,7 +23,18 @@ type alias Model =
     { health : Remote ServerHealth
     , checking : Bool
     , open : Set String
+    , armed : Maybe String
+    , reboot : Reboot
     }
+
+
+{-| A reboot from this page: asked, then waiting for the server to go away
+and come back (polling every few seconds).
+-}
+type Reboot
+    = Idle
+    | Asking
+    | Waiting { sawDown : Bool }
 
 
 type Msg
@@ -30,11 +43,17 @@ type Msg
     | CheckNow
     | Toggle String
     | CopyFix String
+    | Arm (Maybe String)
+    | Disarm String
+    | Reboot
+    | RebootStarted (Result Api.Error ())
+    | Poll
+    | Polled (Result Api.Error ServerHealth)
 
 
 init : ( Model, Cmd Msg )
 init =
-    ( { health = Loading, checking = True, open = Set.empty }, Api.serverHealth GotHealth )
+    ( { health = Loading, checking = True, open = Set.empty, armed = Nothing, reboot = Idle }, Api.serverHealth GotHealth )
 
 
 refresh : Model -> Cmd Msg
@@ -43,8 +62,13 @@ refresh _ =
 
 
 subscriptions : Model -> Sub Msg
-subscriptions _ =
-    Time.every 60000 (\_ -> Tick)
+subscriptions model =
+    case model.reboot of
+        Waiting _ ->
+            Time.every 4000 (\_ -> Poll)
+
+        _ ->
+            Time.every 60000 (\_ -> Tick)
 
 
 update : Ctx -> Msg -> Model -> ( Model, Cmd Msg, Out )
@@ -78,6 +102,60 @@ update _ msg model =
 
         CopyFix cmd ->
             ( model, Cmd.none, Copy cmd "Command" )
+
+        Arm a ->
+            ( { model | armed = a }
+            , case a of
+                Just k ->
+                    Process.sleep 4000 |> Task.perform (\_ -> Disarm k)
+
+                Nothing ->
+                    Cmd.none
+            , Quiet
+            )
+
+        Disarm k ->
+            ( if model.armed == Just k then
+                { model | armed = Nothing }
+
+              else
+                model
+            , Cmd.none
+            , Quiet
+            )
+
+        Reboot ->
+            ( { model | armed = Nothing, reboot = Asking }, Api.rebootServer RebootStarted, Quiet )
+
+        RebootStarted (Ok ()) ->
+            ( { model | reboot = Waiting { sawDown = False } }
+            , Cmd.none
+            , Toast Good "Rebooting the server" (Just "Apps are down for a minute or two. This page shows when it's back.")
+            )
+
+        RebootStarted (Err e) ->
+            ( { model | reboot = Idle }, Cmd.none, Page.fail "Couldn't reboot" e )
+
+        Poll ->
+            ( model, Api.serverHealth Polled, Quiet )
+
+        Polled r ->
+            case ( model.reboot, r ) of
+                ( Waiting w, Ok h ) ->
+                    if w.sawDown then
+                        ( { model | reboot = Idle, health = Got h }, Cmd.none, Toast Good "The server is back" Nothing )
+
+                    else
+                        ( model, Cmd.none, Quiet )
+
+                ( Waiting _, Err Api.Unauthorized ) ->
+                    ( model, Cmd.none, Failed Api.Unauthorized )
+
+                ( Waiting _, Err _ ) ->
+                    ( { model | reboot = Waiting { sawDown = True } }, Cmd.none, Quiet )
+
+                _ ->
+                    ( model, Cmd.none, Quiet )
 
 
 overall : Api.HealthSummary -> CheckStatus
@@ -144,7 +222,8 @@ view ctx model =
                     Got h ->
                         summaryCard h
                             :: List.map (groupSection model) (groups h.checks)
-                            ++ [ Ui.hint
+                            ++ [ rebootSection model
+                               , Ui.hint
                                     [ text "Server checks run live. Host checks (firewall, ports, SSH, packages, disk, certificates) come from a read-only report the host refreshes every 15 minutes"
                                     , case h.hostCheckedAt of
                                         Just t ->
@@ -377,3 +456,48 @@ fixView fix =
 
     else
         p [ class "small fix" ] [ strong [ class "eyebrow" ] [ text "Fix " ], text fix ]
+
+
+rebootSection : Model -> Html Msg
+rebootSection model =
+    let
+        note =
+            case model.reboot of
+                Asking ->
+                    "Asking the server to reboot…"
+
+                Waiting w ->
+                    if w.sawDown then
+                        "Rebooting. Waiting for the server to come back…"
+
+                    else
+                        "Shutting down…"
+
+                _ ->
+                    "Restarts the whole machine, which finishes installing updates. Every app is down for a minute or two and comes back on its own."
+
+        waiting =
+            model.reboot /= Idle
+    in
+    Ui.section { title = "Reboot", action = Nothing, flush = True }
+        [ ul [ class "rows" ]
+            [ li [ class "row reboot-row" ]
+                [ p [ class "grow small", classList [ ( "muted", not waiting ) ] ] [ text note ]
+                , if waiting then
+                    span [ class "spin reboot-spin" ] [ Icon.viewSized 18 Icon.restart ]
+
+                  else
+                    Ui.confirm
+                        { armed = model.armed
+                        , key = "reboot"
+                        , arm = Arm
+                        , onConfirm = Reboot
+                        , label = [ Icon.viewSized 16 Icon.restart, text "Reboot" ]
+                        , confirmLabel = "Tap to reboot"
+                        , kind = "outline sm"
+                        , disabled = False
+                        , ariaLabel = Nothing
+                        }
+                ]
+            ]
+        ]
