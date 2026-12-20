@@ -575,3 +575,8 @@ input.mono { font-family: var(--mono); font-size: 15px; }
 /* late additions */
 .link-ext { display: inline-flex; align-items: center; gap: 6px; }
 .button-row.top-gap > .btn { flex: 0 0 auto; margin-left: -10px; }
+
+/* Health page: reboot the server */
+.reboot-row p { margin: 0; }
+.reboot-row .btn { flex: none; }
+.reboot-spin { flex: none; color: var(--ink-3); margin-right: 10px; }

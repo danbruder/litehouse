@@ -61,6 +61,7 @@ module Api exposing
     , startApp
     , stopApp
     , restartApp
+    , rebootServer
     , unsetHealthCheck
     , users
     )
@@ -756,6 +757,13 @@ runBackup =
 serverInfo : (Result Error ServerInfo -> msg) -> Cmd msg
 serverInfo =
     get "/server/info" serverInfoDecoder
+
+
+{-| Reboot the host. The server answers before it goes down.
+-}
+rebootServer : (Result Error () -> msg) -> Cmd msg
+rebootServer =
+    act "POST" "/server/reboot" Nothing
 
 
 serverHealth : (Result Error ServerHealth -> msg) -> Cmd msg

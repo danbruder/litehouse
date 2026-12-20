@@ -62,6 +62,7 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/docker/version", get(get_docker_version))
         .route("/server/info", get(get_server_info))
         .route("/server/health", get(get_server_health))
+        .route("/server/reboot", post(reboot_server))
         .route("/config/s3", post(set_s3_config))
         .route("/config/s3", get(get_s3_config))
         .route("/config/s3", delete(delete_s3_config))
@@ -1847,6 +1848,66 @@ async fn get_server_info(State(state): State<Arc<RwLock<AppState>>>) -> impl Int
         local_dev: std::env::var("LITEHOUSE_LOCAL_DEV").is_ok() || cfg!(debug_assertions),
     })
     .into_response()
+}
+
+/// `POST /api/server/reboot` — reboot the host (see [`crate::reboot`]).
+/// Answers 202 before the machine goes down. Refused (409) while any app is
+/// mid deploy, start, stop or restart, and (400) on a local dev server, where
+/// "the host" is the developer's own machine.
+#[instrument(skip(state, principal))]
+async fn reboot_server(
+    State(state): State<Arc<RwLock<AppState>>>,
+    principal: Option<axum::Extension<crate::accounts::Principal>>,
+) -> impl IntoResponse {
+    if std::env::var("LITEHOUSE_LOCAL_DEV").is_ok() || cfg!(debug_assertions) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "Rebooting is turned off on a local dev server.".to_string(),
+        )
+            .into_response();
+    }
+    let (pool, docker, locks) = {
+        let s = state.read().await;
+        (s.db_pool.clone(), s.docker.clone(), s.app_locks.clone())
+    };
+    // Hold every app's lock while the helper starts, so a deploy can't begin
+    // in the seconds before the reboot; yield to one already running.
+    let apps = db::app::get_all(&pool).await.unwrap_or_default();
+    let mut guards = Vec::with_capacity(apps.len());
+    for app in &apps {
+        match crate::commands::server::try_lock_app(&locks, &app.name) {
+            Some(g) => guards.push(g),
+            None => {
+                return (
+                    StatusCode::CONFLICT,
+                    format!(
+                        "{} is deploying or restarting. Try again in a moment.",
+                        app.name
+                    ),
+                )
+                    .into_response();
+            }
+        }
+    }
+    let who = match principal.as_deref() {
+        Some(crate::accounts::Principal::User { username, .. }) => username.clone(),
+        _ => "admin token".to_string(),
+    };
+    match crate::reboot::schedule(&docker, &who).await {
+        Ok(()) => (
+            StatusCode::ACCEPTED,
+            format!("Rebooting in {} seconds", crate::reboot::DELAY_SECS),
+        )
+            .into_response(),
+        Err(e) => {
+            tracing::error!("Failed to start the reboot: {:#}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Couldn't reboot: {:#}", e),
+            )
+                .into_response()
+        }
+    }
 }
 
 /// `GET /api/server/health` — the server health & security checklist

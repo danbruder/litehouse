@@ -519,11 +519,11 @@ function _Debug_crash_UNUSED(identifier, fact1, fact2, fact3, fact4)
 
 function _Debug_regionToString(region)
 {
-	if (region.bT.bb === region.b5.bb)
+	if (region.bV.bc === region.b7.bc)
 	{
-		return 'on line ' + region.bT.bb;
+		return 'on line ' + region.bV.bc;
 	}
-	return 'on lines ' + region.bT.bb + ' through ' + region.b5.bb;
+	return 'on lines ' + region.bV.bc + ' through ' + region.b7.bc;
 }
 
 
@@ -1857,9 +1857,9 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.dK,
-		impl.eI,
-		impl.ew,
+		impl.dM,
+		impl.eK,
+		impl.ey,
 		function() { return function() {} }
 	);
 });
@@ -2719,9 +2719,9 @@ var _VirtualDom_mapEventTuple = F2(function(func, tuple)
 var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
-		U: func(record.U),
-		bU: record.bU,
-		bQ: record.bQ
+		V: func(record.V),
+		bW: record.bW,
+		bS: record.bS
 	}
 });
 
@@ -2989,11 +2989,11 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 		// 3 = Custom
 
 		var value = result.a;
-		var message = !tag ? value : tag < 3 ? value.a : value.U;
-		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.bU;
+		var message = !tag ? value : tag < 3 ? value.a : value.V;
+		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.bW;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
-			(tag == 2 ? value.b : tag == 3 && value.bQ) && event.preventDefault(),
+			(tag == 2 ? value.b : tag == 3 && value.bS) && event.preventDefault(),
 			eventNode
 		);
 		var tagger;
@@ -3943,11 +3943,11 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.dK,
-		impl.eI,
-		impl.ew,
+		impl.dM,
+		impl.eK,
+		impl.ey,
 		function(sendToApp, initialModel) {
-			var view = impl.eP;
+			var view = impl.eR;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3979,12 +3979,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.dK,
-		impl.eI,
-		impl.ew,
+		impl.dM,
+		impl.eK,
+		impl.ey,
 		function(sendToApp, initialModel) {
-			var divertHrefToApp = impl.bS && impl.bS(sendToApp)
-			var view = impl.eP;
+			var divertHrefToApp = impl.bU && impl.bU(sendToApp)
+			var view = impl.eR;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -3992,12 +3992,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 			{
 				_VirtualDom_divertHrefToApp = divertHrefToApp;
 				var doc = view(model);
-				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.c6);
+				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.c8);
 				var patches = _VirtualDom_diff(currNode, nextNode);
 				bodyNode = _VirtualDom_applyPatches(bodyNode, currNode, patches, sendToApp);
 				currNode = nextNode;
 				_VirtualDom_divertHrefToApp = 0;
-				(title !== doc.eC) && (_VirtualDom_doc.title = title = doc.eC);
+				(title !== doc.eE) && (_VirtualDom_doc.title = title = doc.eE);
 			});
 		}
 	);
@@ -4053,12 +4053,12 @@ function _Browser_makeAnimator(model, draw)
 
 function _Browser_application(impl)
 {
-	var onUrlChange = impl.ea;
-	var onUrlRequest = impl.eb;
+	var onUrlChange = impl.ec;
+	var onUrlRequest = impl.ed;
 	var key = function() { key.a(onUrlChange(_Browser_getUrl())); };
 
 	return _Browser_document({
-		bS: function(sendToApp)
+		bU: function(sendToApp)
 		{
 			key.a = sendToApp;
 			_Browser_window.addEventListener('popstate', key);
@@ -4074,9 +4074,9 @@ function _Browser_application(impl)
 					var next = $elm$url$Url$fromString(href).a;
 					sendToApp(onUrlRequest(
 						(next
-							&& curr.eg === next.eg
-							&& curr.dG === next.dG
-							&& curr.ef.a === next.ef.a
+							&& curr.ei === next.ei
+							&& curr.dI === next.dI
+							&& curr.eh.a === next.eh.a
 						)
 							? $elm$browser$Browser$Internal(next)
 							: $elm$browser$Browser$External(href)
@@ -4084,13 +4084,13 @@ function _Browser_application(impl)
 				}
 			});
 		},
-		dK: function(flags)
+		dM: function(flags)
 		{
-			return A3(impl.dK, flags, _Browser_getUrl(), key);
+			return A3(impl.dM, flags, _Browser_getUrl(), key);
 		},
-		eP: impl.eP,
-		eI: impl.eI,
-		ew: impl.ew
+		eR: impl.eR,
+		eK: impl.eK,
+		ey: impl.ey
 	});
 }
 
@@ -4156,17 +4156,17 @@ var _Browser_decodeEvent = F2(function(decoder, event)
 function _Browser_visibilityInfo()
 {
 	return (typeof _VirtualDom_doc.hidden !== 'undefined')
-		? { dF: 'hidden', c9: 'visibilitychange' }
+		? { dH: 'hidden', db: 'visibilitychange' }
 		:
 	(typeof _VirtualDom_doc.mozHidden !== 'undefined')
-		? { dF: 'mozHidden', c9: 'mozvisibilitychange' }
+		? { dH: 'mozHidden', db: 'mozvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.msHidden !== 'undefined')
-		? { dF: 'msHidden', c9: 'msvisibilitychange' }
+		? { dH: 'msHidden', db: 'msvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.webkitHidden !== 'undefined')
-		? { dF: 'webkitHidden', c9: 'webkitvisibilitychange' }
-		: { dF: 'hidden', c9: 'visibilitychange' };
+		? { dH: 'webkitHidden', db: 'webkitvisibilitychange' }
+		: { dH: 'hidden', db: 'visibilitychange' };
 }
 
 
@@ -4247,12 +4247,12 @@ var _Browser_call = F2(function(functionName, id)
 function _Browser_getViewport()
 {
 	return {
-		cA: _Browser_getScene(),
-		cP: {
-			cS: _Browser_window.pageXOffset,
-			cT: _Browser_window.pageYOffset,
-			cR: _Browser_doc.documentElement.clientWidth,
-			cc: _Browser_doc.documentElement.clientHeight
+		cC: _Browser_getScene(),
+		cR: {
+			cU: _Browser_window.pageXOffset,
+			cV: _Browser_window.pageYOffset,
+			cT: _Browser_doc.documentElement.clientWidth,
+			ce: _Browser_doc.documentElement.clientHeight
 		}
 	};
 }
@@ -4262,8 +4262,8 @@ function _Browser_getScene()
 	var body = _Browser_doc.body;
 	var elem = _Browser_doc.documentElement;
 	return {
-		cR: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
-		cc: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
+		cT: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
+		ce: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
 	};
 }
 
@@ -4286,15 +4286,15 @@ function _Browser_getViewportOf(id)
 	return _Browser_withNode(id, function(node)
 	{
 		return {
-			cA: {
-				cR: node.scrollWidth,
-				cc: node.scrollHeight
+			cC: {
+				cT: node.scrollWidth,
+				ce: node.scrollHeight
 			},
-			cP: {
-				cS: node.scrollLeft,
-				cT: node.scrollTop,
-				cR: node.clientWidth,
-				cc: node.clientHeight
+			cR: {
+				cU: node.scrollLeft,
+				cV: node.scrollTop,
+				cT: node.clientWidth,
+				ce: node.clientHeight
 			}
 		};
 	});
@@ -4324,18 +4324,18 @@ function _Browser_getElement(id)
 		var x = _Browser_window.pageXOffset;
 		var y = _Browser_window.pageYOffset;
 		return {
-			cA: _Browser_getScene(),
-			cP: {
-				cS: x,
-				cT: y,
-				cR: _Browser_doc.documentElement.clientWidth,
-				cc: _Browser_doc.documentElement.clientHeight
+			cC: _Browser_getScene(),
+			cR: {
+				cU: x,
+				cV: y,
+				cT: _Browser_doc.documentElement.clientWidth,
+				ce: _Browser_doc.documentElement.clientHeight
 			},
-			ds: {
-				cS: x + rect.left,
-				cT: y + rect.top,
-				cR: rect.width,
-				cc: rect.height
+			du: {
+				cU: x + rect.left,
+				cV: y + rect.top,
+				cT: rect.width,
+				ce: rect.height
 			}
 		};
 	});
@@ -4443,25 +4443,25 @@ var _Http_toTask = F3(function(router, toTask, request)
 	return _Scheduler_binding(function(callback)
 	{
 		function done(response) {
-			callback(toTask(request.du.a(response)));
+			callback(toTask(request.dw.a(response)));
 		}
 
 		var xhr = new XMLHttpRequest();
 		xhr.addEventListener('error', function() { done($elm$http$Http$NetworkError_); });
 		xhr.addEventListener('timeout', function() { done($elm$http$Http$Timeout_); });
-		xhr.addEventListener('load', function() { done(_Http_toResponse(request.du.b, xhr)); });
-		$elm$core$Maybe$isJust(request.eE) && _Http_track(router, xhr, request.eE.a);
+		xhr.addEventListener('load', function() { done(_Http_toResponse(request.dw.b, xhr)); });
+		$elm$core$Maybe$isJust(request.eG) && _Http_track(router, xhr, request.eG.a);
 
 		try {
-			xhr.open(request.d_, request.bX, true);
+			xhr.open(request.d0, request.bZ, true);
 		} catch (e) {
-			return done($elm$http$Http$BadUrl_(request.bX));
+			return done($elm$http$Http$BadUrl_(request.bZ));
 		}
 
 		_Http_configureRequest(xhr, request);
 
-		request.c6.a && xhr.setRequestHeader('Content-Type', request.c6.a);
-		xhr.send(request.c6.b);
+		request.c8.a && xhr.setRequestHeader('Content-Type', request.c8.a);
+		xhr.send(request.c8.b);
 
 		return function() { xhr.c = true; xhr.abort(); };
 	});
@@ -4472,13 +4472,13 @@ var _Http_toTask = F3(function(router, toTask, request)
 
 function _Http_configureRequest(xhr, request)
 {
-	for (var headers = request.dE; headers.b; headers = headers.b) // WHILE_CONS
+	for (var headers = request.dG; headers.b; headers = headers.b) // WHILE_CONS
 	{
 		xhr.setRequestHeader(headers.a.a, headers.a.b);
 	}
-	xhr.timeout = request.eB.a || 0;
-	xhr.responseType = request.du.d;
-	xhr.withCredentials = request.cZ;
+	xhr.timeout = request.eD.a || 0;
+	xhr.responseType = request.dw.d;
+	xhr.withCredentials = request.c$;
 }
 
 
@@ -4499,10 +4499,10 @@ function _Http_toResponse(toBody, xhr)
 function _Http_toMetadata(xhr)
 {
 	return {
-		bX: xhr.responseURL,
-		cG: xhr.status,
-		ev: xhr.statusText,
-		dE: _Http_parseHeaders(xhr.getAllResponseHeaders())
+		bZ: xhr.responseURL,
+		cI: xhr.status,
+		ex: xhr.statusText,
+		dG: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
 
@@ -4597,15 +4597,15 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			et: event.loaded,
-			cD: event.total
+			ev: event.loaded,
+			cF: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			ej: event.loaded,
-			cD: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
+			el: event.loaded,
+			cF: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
 }
@@ -5334,7 +5334,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {b8: fragment, dG: host, cq: path, ef: port_, eg: protocol, cu: query};
+		return {ca: fragment, dI: host, cs: path, eh: port_, ei: protocol, cw: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5626,7 +5626,7 @@ var $elm$core$Dict$empty = $elm$core$Dict$RBEmpty_elm_builtin;
 var $author$project$Route$NotFound = {$: 6};
 var $elm$url$Url$Parser$State = F5(
 	function (visited, unvisited, params, frag, value) {
-		return {al: frag, aw: params, ac: unvisited, eM: value, aD: visited};
+		return {am: frag, ax: params, ad: unvisited, eO: value, aE: visited};
 	});
 var $elm$url$Url$Parser$getFirstMatch = function (states) {
 	getFirstMatch:
@@ -5636,12 +5636,12 @@ var $elm$url$Url$Parser$getFirstMatch = function (states) {
 		} else {
 			var state = states.a;
 			var rest = states.b;
-			var _v1 = state.ac;
+			var _v1 = state.ad;
 			if (!_v1.b) {
-				return $elm$core$Maybe$Just(state.eM);
+				return $elm$core$Maybe$Just(state.eO);
 			} else {
 				if ((_v1.a === '') && (!_v1.b.b)) {
-					return $elm$core$Maybe$Just(state.eM);
+					return $elm$core$Maybe$Just(state.eO);
 				} else {
 					var $temp$states = rest;
 					states = $temp$states;
@@ -6251,9 +6251,9 @@ var $elm$url$Url$Parser$parse = F2(
 				A5(
 					$elm$url$Url$Parser$State,
 					_List_Nil,
-					$elm$url$Url$Parser$preparePath(url.cq),
-					$elm$url$Url$Parser$prepareQuery(url.cu),
-					url.b8,
+					$elm$url$Url$Parser$preparePath(url.cs),
+					$elm$url$Url$Parser$prepareQuery(url.cw),
+					url.ca,
 					$elm$core$Basics$identity)));
 	});
 var $author$project$Route$App = F2(
@@ -6344,11 +6344,11 @@ var $author$project$Route$appTabFromString = function (s) {
 var $elm$url$Url$Parser$Parser = $elm$core$Basics$identity;
 var $elm$url$Url$Parser$mapState = F2(
 	function (func, _v0) {
-		var visited = _v0.aD;
-		var unvisited = _v0.ac;
-		var params = _v0.aw;
-		var frag = _v0.al;
-		var value = _v0.eM;
+		var visited = _v0.aE;
+		var unvisited = _v0.ad;
+		var params = _v0.ax;
+		var frag = _v0.am;
+		var value = _v0.eO;
 		return A5(
 			$elm$url$Url$Parser$State,
 			visited,
@@ -6361,11 +6361,11 @@ var $elm$url$Url$Parser$map = F2(
 	function (subValue, _v0) {
 		var parseArg = _v0;
 		return function (_v1) {
-			var visited = _v1.aD;
-			var unvisited = _v1.ac;
-			var params = _v1.aw;
-			var frag = _v1.al;
-			var value = _v1.eM;
+			var visited = _v1.aE;
+			var unvisited = _v1.ad;
+			var params = _v1.ax;
+			var frag = _v1.am;
+			var value = _v1.eO;
 			return A2(
 				$elm$core$List$map,
 				$elm$url$Url$Parser$mapState(value),
@@ -6403,11 +6403,11 @@ var $elm$url$Url$Parser$oneOf = function (parsers) {
 var $elm$url$Url$Parser$query = function (_v0) {
 	var queryParser = _v0;
 	return function (_v1) {
-		var visited = _v1.aD;
-		var unvisited = _v1.ac;
-		var params = _v1.aw;
-		var frag = _v1.al;
-		var value = _v1.eM;
+		var visited = _v1.aE;
+		var unvisited = _v1.ad;
+		var params = _v1.ax;
+		var frag = _v1.am;
+		var value = _v1.eO;
 		return _List_fromArray(
 			[
 				A5(
@@ -6441,11 +6441,11 @@ var $elm$url$Url$Parser$questionMark = F2(
 	});
 var $elm$url$Url$Parser$s = function (str) {
 	return function (_v0) {
-		var visited = _v0.aD;
-		var unvisited = _v0.ac;
-		var params = _v0.aw;
-		var frag = _v0.al;
-		var value = _v0.eM;
+		var visited = _v0.aE;
+		var unvisited = _v0.ad;
+		var params = _v0.ax;
+		var frag = _v0.am;
+		var value = _v0.eO;
 		if (!unvisited.b) {
 			return _List_Nil;
 		} else {
@@ -6467,11 +6467,11 @@ var $elm$url$Url$Parser$s = function (str) {
 var $elm$url$Url$Parser$custom = F2(
 	function (tipe, stringToSomething) {
 		return function (_v0) {
-			var visited = _v0.aD;
-			var unvisited = _v0.ac;
-			var params = _v0.aw;
-			var frag = _v0.al;
-			var value = _v0.eM;
+			var visited = _v0.aE;
+			var unvisited = _v0.ad;
+			var params = _v0.ax;
+			var frag = _v0.am;
+			var value = _v0.eO;
 			if (!unvisited.b) {
 				return _List_Nil;
 			} else {
@@ -6699,10 +6699,10 @@ var $author$project$Api$expect = F2(
 								return m;
 							} else {
 								return $elm$core$String$isEmpty(
-									$elm$core$String$trim(text)) ? meta.ev : $elm$core$String$trim(text);
+									$elm$core$String$trim(text)) ? meta.ex : $elm$core$String$trim(text);
 							}
 						}();
-						return (meta.cG === 401) ? $elm$core$Result$Err($author$project$Api$Unauthorized) : ((meta.cG === 404) ? $elm$core$Result$Err(
+						return (meta.cI === 401) ? $elm$core$Result$Err($author$project$Api$Unauthorized) : ((meta.cI === 404) ? $elm$core$Result$Err(
 							$author$project$Api$NotFound(message)) : $elm$core$Result$Err(
 							$author$project$Api$Failed(message)));
 					case 1:
@@ -6729,7 +6729,7 @@ var $elm$http$Http$Request = function (a) {
 };
 var $elm$http$Http$State = F2(
 	function (reqs, subs) {
-		return {cw: reqs, cJ: subs};
+		return {cy: reqs, cL: subs};
 	});
 var $elm$http$Http$init = $elm$core$Task$succeed(
 	A2($elm$http$Http$State, $elm$core$Dict$empty, _List_Nil));
@@ -6773,7 +6773,7 @@ var $elm$http$Http$updateReqs = F3(
 					return A2(
 						$elm$core$Task$andThen,
 						function (pid) {
-							var _v4 = req.eE;
+							var _v4 = req.eG;
 							if (_v4.$ === 1) {
 								return A3($elm$http$Http$updateReqs, router, otherCmds, reqs);
 							} else {
@@ -6803,7 +6803,7 @@ var $elm$http$Http$onEffects = F4(
 				return $elm$core$Task$succeed(
 					A2($elm$http$Http$State, reqs, subs));
 			},
-			A3($elm$http$Http$updateReqs, router, cmds, state.cw));
+			A3($elm$http$Http$updateReqs, router, cmds, state.cy));
 	});
 var $elm$core$List$maybeCons = F3(
 	function (f, mx, xs) {
@@ -6846,7 +6846,7 @@ var $elm$http$Http$onSelfMsg = F3(
 				A2(
 					$elm$core$List$filterMap,
 					A3($elm$http$Http$maybeSend, router, tracker, progress),
-					state.cJ)));
+					state.cL)));
 	});
 var $elm$http$Http$Cancel = function (a) {
 	return {$: 0, a: a};
@@ -6860,14 +6860,14 @@ var $elm$http$Http$cmdMap = F2(
 			var r = cmd.a;
 			return $elm$http$Http$Request(
 				{
-					cZ: r.cZ,
-					c6: r.c6,
-					du: A2(_Http_mapExpect, func, r.du),
-					dE: r.dE,
-					d_: r.d_,
-					eB: r.eB,
-					eE: r.eE,
-					bX: r.bX
+					c$: r.c$,
+					c8: r.c8,
+					dw: A2(_Http_mapExpect, func, r.dw),
+					dG: r.dG,
+					d0: r.d0,
+					eD: r.eD,
+					eG: r.eG,
+					bZ: r.bZ
 				});
 		}
 	});
@@ -6890,13 +6890,13 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{cZ: false, c6: r.c6, du: r.du, dE: r.dE, d_: r.d_, eB: r.eB, eE: r.eE, bX: r.bX}));
+			{c$: false, c8: r.c8, dw: r.dw, dG: r.dG, d0: r.d0, eD: r.eD, eG: r.eG, bZ: r.bZ}));
 };
 var $author$project$Api$request = F5(
 	function (method, path, body, decode, toMsg) {
 		return $elm$http$Http$request(
 			{
-				c6: function () {
+				c8: function () {
 					if (!body.$) {
 						var v = body.a;
 						return $elm$http$Http$jsonBody(v);
@@ -6904,12 +6904,12 @@ var $author$project$Api$request = F5(
 						return $elm$http$Http$emptyBody;
 					}
 				}(),
-				du: A2($author$project$Api$expect, toMsg, decode),
-				dE: _List_Nil,
-				d_: method,
-				eB: $elm$core$Maybe$Nothing,
-				eE: $elm$core$Maybe$Nothing,
-				bX: '/api' + path
+				dw: A2($author$project$Api$expect, toMsg, decode),
+				dG: _List_Nil,
+				d0: method,
+				eD: $elm$core$Maybe$Nothing,
+				eG: $elm$core$Maybe$Nothing,
+				bZ: '/api' + path
 			});
 	});
 var $author$project$Api$get = F2(
@@ -6934,7 +6934,7 @@ var $elm$core$Result$map = F2(
 	});
 var $author$project$Api$Me = F2(
 	function (user, via) {
-		return {eL: user, eO: via};
+		return {eN: user, eQ: via};
 	});
 var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $elm$json$Json$Decode$oneOf = _Json_oneOf;
@@ -6975,7 +6975,7 @@ var $author$project$Api$meDecoder = A3(
 			$elm$json$Json$Decode$map2,
 			F2(
 				function (i, u) {
-					return {R: i, cO: u};
+					return {S: i, cQ: u};
 				}),
 			A2($elm$json$Json$Decode$field, 'id', $author$project$Api$idDecoder),
 			A2($elm$json$Json$Decode$field, 'username', $elm$json$Json$Decode$string))),
@@ -7064,7 +7064,7 @@ var $author$project$Api$app = function (name) {
 };
 var $author$project$Api$AppDetail = F8(
 	function (id, name, state, url, image, repo, port_, customDomains) {
-		return {dh: customDomains, R: id, ce: image, ck: name, ef: port_, em: repo, cF: state, bX: url};
+		return {dj: customDomains, S: id, cg: image, cm: name, eh: port_, eo: repo, cH: state, bZ: url};
 	});
 var $author$project$Api$andMap = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
 var $elm$json$Json$Decode$list = _Json_decodeList;
@@ -7109,7 +7109,7 @@ var $author$project$Api$appDetail = function (name) {
 };
 var $author$project$Api$MetricSample = F4(
 	function (ts, cpu, mem, disk) {
-		return {df: cpu, dm: disk, dY: mem, eF: ts};
+		return {dh: cpu, $7: disk, d_: mem, eH: ts};
 	});
 var $elm$json$Json$Decode$float = _Json_decodeFloat;
 var $elm$json$Json$Decode$map4 = _Json_map4;
@@ -7128,7 +7128,7 @@ var $author$project$Api$appMetrics = function (name) {
 };
 var $author$project$Api$Deploy = F8(
 	function (id, image, gitSha, status, error, createdAt, updatedAt, log) {
-		return {bF: createdAt, b6: error, dC: gitSha, R: id, ce: image, dX: log, bz: status, eJ: updatedAt};
+		return {bH: createdAt, b8: error, dE: gitSha, S: id, cg: image, dZ: log, bB: status, eL: updatedAt};
 	});
 var $author$project$Api$deployDecoder = A2(
 	$author$project$Api$andMap,
@@ -7182,7 +7182,7 @@ var $elm$core$Set$Set_elm_builtin = $elm$core$Basics$identity;
 var $elm$core$Set$empty = $elm$core$Dict$empty;
 var $author$project$Api$EnvVar = F2(
 	function (key, value) {
-		return {bK: key, eM: value};
+		return {bM: key, eO: value};
 	});
 var $author$project$Api$envVars = function (name) {
 	return A2(
@@ -7214,7 +7214,7 @@ var $author$project$Pages$App$LogsMsg = function (a) {
 };
 var $author$project$Api$AppBackup = F4(
 	function (date, key, size, lastModified) {
-		return {di: date, bK: key, dR: lastModified, cD: size};
+		return {dk: date, bM: key, dT: lastModified, cF: size};
 	});
 var $author$project$Api$appBackupDecoder = A5(
 	$elm$json$Json$Decode$map4,
@@ -7251,7 +7251,7 @@ var $author$project$Api$logs = F2(
 	});
 var $author$project$Logs$init = function (app) {
 	return _Utils_Tuple2(
-		{ae: app, P: true, aK: '', aO: 300, dX: $author$project$Page$Loading, H: false, aQ: true, a0: true},
+		{af: app, Q: true, aL: '', aP: 300, dZ: $author$project$Page$Loading, I: false, aR: true, a1: true},
 		A3($author$project$Api$logs, app, 300, $author$project$Logs$GotLog));
 };
 var $elm$core$Platform$Cmd$map = _Platform_map;
@@ -7260,37 +7260,37 @@ var $author$project$Pages$App$setTab = F2(
 	function (tab, model) {
 		var m = _Utils_update(
 			model,
-			{g: $elm$core$Maybe$Nothing, J: tab});
+			{g: $elm$core$Maybe$Nothing, K: tab});
 		switch (tab) {
 			case 2:
-				var _v1 = m.S;
+				var _v1 = m.T;
 				if (_v1.$ === 1) {
-					var _v2 = $author$project$Logs$init(m.ck);
+					var _v2 = $author$project$Logs$init(m.cm);
 					var l = _v2.a;
 					var c = _v2.b;
 					return _Utils_Tuple2(
 						_Utils_update(
 							m,
 							{
-								S: $elm$core$Maybe$Just(l)
+								T: $elm$core$Maybe$Just(l)
 							}),
 						A2($elm$core$Platform$Cmd$map, $author$project$Pages$App$LogsMsg, c));
 				} else {
 					return _Utils_Tuple2(m, $elm$core$Platform$Cmd$none);
 				}
 			case 3:
-				return m.bm ? _Utils_Tuple2(m, $elm$core$Platform$Cmd$none) : _Utils_Tuple2(
+				return m.bn ? _Utils_Tuple2(m, $elm$core$Platform$Cmd$none) : _Utils_Tuple2(
 					_Utils_update(
 						m,
-						{bm: true}),
-					A2($author$project$Api$appBackups, m.ck, $author$project$Pages$App$GotBackups));
+						{bn: true}),
+					A2($author$project$Api$appBackups, m.cm, $author$project$Pages$App$GotBackups));
 			default:
 				return _Utils_Tuple2(m, $elm$core$Platform$Cmd$none);
 		}
 	});
 var $author$project$Pages$App$init = F2(
 	function (name, tab) {
-		var m = {ad: false, ae: $author$project$Page$Loading, g: $elm$core$Maybe$Nothing, a4: $author$project$Page$Loading, bm: false, m: $elm$core$Maybe$Nothing, a6: $elm$core$Maybe$Nothing, ai: false, aj: $author$project$Page$Loading, a8: $author$project$Page$Loading, ak: '', aI: $author$project$Page$Loading, aM: $author$project$Page$Loading, cd: $elm$core$Maybe$Nothing, S: $elm$core$Maybe$Nothing, aP: $author$project$Page$Loading, ck: name, as: '', V: '', au: '', ay: $elm$core$Set$empty, aa: false, az: false, aA: false, aB: false, J: 0, aZ: ''};
+		var m = {ae: false, af: $author$project$Page$Loading, g: $elm$core$Maybe$Nothing, a5: $author$project$Page$Loading, bn: false, m: $elm$core$Maybe$Nothing, a7: $elm$core$Maybe$Nothing, aj: false, ak: $author$project$Page$Loading, a9: $author$project$Page$Loading, al: '', aJ: $author$project$Page$Loading, aN: $author$project$Page$Loading, cf: $elm$core$Maybe$Nothing, T: $elm$core$Maybe$Nothing, aQ: $author$project$Page$Loading, cm: name, at: '', W: '', av: '', az: $elm$core$Set$empty, ab: false, aA: false, aB: false, aC: false, K: 0, a_: ''};
 		var _v0 = A2($author$project$Pages$App$setTab, tab, m);
 		var m2 = _v0.a;
 		var tabCmd = _v0.b;
@@ -7316,7 +7316,7 @@ var $author$project$Pages$Backups$GotStatus = function (a) {
 };
 var $author$project$Api$BackupCatalogEntry = F6(
 	function (id, appName, key, size, status, createdAt) {
-		return {c_: appName, bF: createdAt, R: id, bK: key, cD: size, bz: status};
+		return {c0: appName, bH: createdAt, S: id, bM: key, cF: size, bB: status};
 	});
 var $elm$json$Json$Decode$map6 = _Json_map6;
 var $author$project$Api$catalogDecoder = A7(
@@ -7352,11 +7352,11 @@ var $author$project$Api$backupCatalog = A2(
 	$elm$json$Json$Decode$list($author$project$Api$catalogDecoder));
 var $author$project$Api$BackupStatus = F2(
 	function (lastDate, lastReport) {
-		return {dM: lastDate, dS: lastReport};
+		return {dO: lastDate, dU: lastReport};
 	});
 var $author$project$Api$BackupReport = F3(
 	function (ranAt, succeeded, failed) {
-		return {dA: failed, eh: ranAt, ex: succeeded};
+		return {dC: failed, ej: ranAt, ez: succeeded};
 	});
 var $elm$json$Json$Decode$index = _Json_decodeIndex;
 var $elm$json$Json$Decode$map3 = _Json_map3;
@@ -7396,7 +7396,7 @@ var $author$project$Pages$Backups$refresh = function (_v0) {
 			]));
 };
 var $author$project$Pages$Backups$init = function () {
-	var m = {ae: 'all', aF: $author$project$Page$Loading, aR: false, bz: $author$project$Page$Loading};
+	var m = {af: 'all', aG: $author$project$Page$Loading, aS: false, bB: $author$project$Page$Loading};
 	return _Utils_Tuple2(
 		m,
 		$author$project$Pages$Backups$refresh(m));
@@ -7415,7 +7415,7 @@ var $author$project$Pages$Dashboard$GotStatus = function (a) {
 };
 var $author$project$Api$AppSummary = F7(
 	function (id, name, state, url, lastDeployStatus, lastDeploySha, lastDeployAt) {
-		return {R: id, dN: lastDeployAt, dO: lastDeploySha, dP: lastDeployStatus, ck: name, cF: state, bX: url};
+		return {S: id, dP: lastDeployAt, dQ: lastDeploySha, dR: lastDeployStatus, cm: name, cH: state, bZ: url};
 	});
 var $author$project$Api$appSummaryDecoder = A2(
 	$author$project$Api$andMap,
@@ -7445,15 +7445,15 @@ var $author$project$Api$appsSummary = A2(
 	$elm$json$Json$Decode$list($author$project$Api$appSummaryDecoder));
 var $author$project$Api$HealthSummary = F4(
 	function (ok, warn, fail, unknown) {
-		return {dz: fail, d9: ok, eH: unknown, eQ: warn};
+		return {dB: fail, eb: ok, eJ: unknown, eS: warn};
 	});
 var $author$project$Api$ServerHealth = F7(
 	function (checkedAt, hostCheckedAt, hostname, os, uptimeSecs, summary, checks) {
-		return {da: checkedAt, db: checks, dH: hostCheckedAt, dI: hostname, ed: os, cK: summary, eK: uptimeSecs};
+		return {dc: checkedAt, dd: checks, dJ: hostCheckedAt, dK: hostname, ef: os, cM: summary, eM: uptimeSecs};
 	});
 var $author$project$Api$HealthCheck = F7(
 	function (id, group, title, status, summary, detail, fix) {
-		return {dl: detail, dB: fix, dD: group, R: id, bz: status, cK: summary, eC: title};
+		return {dn: detail, dD: fix, dF: group, S: id, bB: status, cM: summary, eE: title};
 	});
 var $author$project$Api$Fail = 2;
 var $author$project$Api$Ok_ = 0;
@@ -7551,7 +7551,7 @@ var $author$project$Pages$Dashboard$refresh = function (_v0) {
 			]));
 };
 var $author$project$Pages$Dashboard$init = function () {
-	var m = {N: $author$project$Page$Loading, g: $elm$core$Maybe$Nothing, m: $elm$core$Set$empty, aK: '', a9: $author$project$Page$Loading, cd: $elm$core$Maybe$Nothing, aP: $author$project$Page$Loading, bz: $author$project$Page$Loading};
+	var m = {O: $author$project$Page$Loading, g: $elm$core$Maybe$Nothing, m: $elm$core$Set$empty, aL: '', ba: $author$project$Page$Loading, cf: $elm$core$Maybe$Nothing, aQ: $author$project$Page$Loading, bB: $author$project$Page$Loading};
 	return _Utils_Tuple2(
 		m,
 		$author$project$Pages$Dashboard$refresh(m));
@@ -7566,13 +7566,13 @@ var $author$project$Pages$Deploy$refresh = function (model) {
 	return $elm$core$Platform$Cmd$batch(
 		_List_fromArray(
 			[
-				A3($author$project$Api$deploys, model.ck, 50, $author$project$Pages$Deploy$GotDeploys),
-				A2($author$project$Api$appDetail, model.ck, $author$project$Pages$Deploy$GotApp)
+				A3($author$project$Api$deploys, model.cm, 50, $author$project$Pages$Deploy$GotDeploys),
+				A2($author$project$Api$appDetail, model.cm, $author$project$Pages$Deploy$GotApp)
 			]));
 };
 var $author$project$Pages$Deploy$init = F2(
 	function (name, deployId) {
-		var m = {aj: $author$project$Page$Loading, R: deployId, S: $elm$core$Maybe$Nothing, ck: name, em: $elm$core$Maybe$Nothing};
+		var m = {ak: $author$project$Page$Loading, S: deployId, T: $elm$core$Maybe$Nothing, cm: name, eo: $elm$core$Maybe$Nothing};
 		return _Utils_Tuple2(
 			m,
 			$author$project$Pages$Deploy$refresh(m));
@@ -7580,10 +7580,11 @@ var $author$project$Pages$Deploy$init = F2(
 var $author$project$Pages$Health$GotHealth = function (a) {
 	return {$: 0, a: a};
 };
+var $author$project$Pages$Health$Idle = {$: 0};
 var $author$project$Pages$Health$init = _Utils_Tuple2(
-	{ag: true, a9: $author$project$Page$Loading, av: $elm$core$Set$empty},
+	{g: $elm$core$Maybe$Nothing, ah: true, ba: $author$project$Page$Loading, aw: $elm$core$Set$empty, D: $author$project$Pages$Health$Idle},
 	$author$project$Api$serverHealth($author$project$Pages$Health$GotHealth));
-var $author$project$Pages$Settings$blankS3 = {bD: '', bE: '', bH: '', bO: '', bR: '', cB: ''};
+var $author$project$Pages$Settings$blankS3 = {bF: '', bG: '', bJ: '', bQ: '', bT: '', cD: ''};
 var $author$project$Pages$Settings$GotGhcr = function (a) {
 	return {$: 4, a: a};
 };
@@ -7601,7 +7602,7 @@ var $author$project$Pages$Settings$GotUsers = function (a) {
 };
 var $author$project$Api$GhcrConfig = F2(
 	function (configured, token) {
-		return {de: configured, eD: token};
+		return {dg: configured, eF: token};
 	});
 var $elm$json$Json$Decode$bool = _Json_decodeBool;
 var $author$project$Api$ghcrDecoder = A3(
@@ -7617,7 +7618,7 @@ var $author$project$Api$ghcrDecoder = A3(
 var $author$project$Api$ghcrConfig = A2($author$project$Api$get, '/config/ghcr', $author$project$Api$ghcrDecoder);
 var $author$project$Api$McpConnection = F5(
 	function (id, clientName, readOnly, lastUsedAt, approvedBy) {
-		return {c$: approvedBy, dd: clientName, R: id, dT: lastUsedAt, ei: readOnly};
+		return {c1: approvedBy, df: clientName, S: id, dV: lastUsedAt, ek: readOnly};
 	});
 var $elm$json$Json$Decode$map5 = _Json_map5;
 var $author$project$Api$mcpDecoder = A6(
@@ -7644,7 +7645,7 @@ var $author$project$Api$mcpConnections = A2(
 	$elm$json$Json$Decode$list($author$project$Api$mcpDecoder));
 var $author$project$Api$S3Config = F5(
 	function (accessKeyId, bucket, region, endpoint, pathPrefix) {
-		return {bD: accessKeyId, bE: bucket, bH: endpoint, bO: pathPrefix, bR: region};
+		return {bF: accessKeyId, bG: bucket, bJ: endpoint, bQ: pathPrefix, bT: region};
 	});
 var $author$project$Api$s3Decoder = A6(
 	$elm$json$Json$Decode$map5,
@@ -7671,7 +7672,7 @@ var $author$project$Api$s3Config = function (toMsg) {
 };
 var $author$project$Api$ServerInfo = F8(
 	function (version, domain, adminHost, dockerVersion, platform, appsTotal, appsRunning, localDev) {
-		return {cY: adminHost, c0: appsRunning, c1: appsTotal, dp: dockerVersion, dq: domain, dW: localDev, ee: platform, eN: version};
+		return {c_: adminHost, c2: appsRunning, c3: appsTotal, dr: dockerVersion, ds: domain, dY: localDev, eg: platform, eP: version};
 	});
 var $author$project$Api$serverInfoDecoder = A2(
 	$author$project$Api$andMap,
@@ -7716,7 +7717,7 @@ var $author$project$Api$serverInfoDecoder = A2(
 var $author$project$Api$serverInfo = A2($author$project$Api$get, '/server/info', $author$project$Api$serverInfoDecoder);
 var $author$project$Api$User = F4(
 	function (id, username, createdAt, lastLoginAt) {
-		return {bF: createdAt, R: id, dQ: lastLoginAt, cO: username};
+		return {bH: createdAt, S: id, dS: lastLoginAt, cQ: username};
 	});
 var $author$project$Api$userDecoder = A5(
 	$elm$json$Json$Decode$map4,
@@ -7741,7 +7742,7 @@ var $author$project$Pages$Settings$refresh = function (_v0) {
 			]));
 };
 var $author$project$Pages$Settings$init = function () {
-	var m = {aE: false, g: $elm$core$Maybe$Nothing, aG: false, ah: '', K: false, aL: $author$project$Page$Loading, Q: '', ba: $author$project$Page$Loading, bc: $author$project$Page$Loading, ar: false, W: '', at: '', X: '', aS: $author$project$Page$Loading, t: $author$project$Pages$Settings$blankS3, aT: false, aU: false, aV: false, aW: false, bi: $author$project$Page$Loading};
+	var m = {aF: false, g: $elm$core$Maybe$Nothing, aH: false, ai: '', L: false, aM: $author$project$Page$Loading, R: '', bb: $author$project$Page$Loading, bd: $author$project$Page$Loading, as: false, X: '', au: '', Y: '', aT: $author$project$Page$Loading, t: $author$project$Pages$Settings$blankS3, aU: false, aV: false, aW: false, aX: false, bj: $author$project$Page$Loading};
 	return _Utils_Tuple2(
 		m,
 		$author$project$Pages$Settings$refresh(m));
@@ -7790,7 +7791,7 @@ var $author$project$Main$init = F3(
 		var route = $author$project$Route$fromUrl(url);
 		var origin = _Utils_ap(
 			function () {
-				var _v1 = url.eg;
+				var _v1 = url.ei;
 				if (_v1 === 1) {
 					return 'https://';
 				} else {
@@ -7798,9 +7799,9 @@ var $author$project$Main$init = F3(
 				}
 			}(),
 			_Utils_ap(
-				url.dG,
+				url.dI,
 				function () {
-					var _v2 = url.ef;
+					var _v2 = url.eh;
 					if (!_v2.$) {
 						var p = _v2.a;
 						return ':' + $elm$core$String$fromInt(p);
@@ -7813,19 +7814,19 @@ var $author$project$Main$init = F3(
 		var cmd = _v0.b;
 		return _Utils_Tuple2(
 			{
-				a5: $elm$core$Dict$empty,
-				bK: key,
-				aq: $elm$core$Maybe$Nothing,
-				D: false,
-				Y: $elm$time$Time$millisToPosix(flags.Y),
-				bu: origin,
+				a6: $elm$core$Dict$empty,
+				bM: key,
+				ar: $elm$core$Maybe$Nothing,
+				E: false,
+				Z: $elm$time$Time$millisToPosix(flags.Z),
+				bv: origin,
 				l: page,
-				ab: route,
-				M: flags.M,
-				aY: $elm$core$Maybe$Nothing,
-				bB: 0,
-				bj: true,
-				cV: $elm$time$Time$utc
+				ac: route,
+				N: flags.N,
+				aZ: $elm$core$Maybe$Nothing,
+				bD: 0,
+				bk: true,
+				cX: $elm$time$Time$utc
 			},
 			$elm$core$Platform$Cmd$batch(
 				_List_fromArray(
@@ -7848,7 +7849,7 @@ var $elm$time$Time$Every = F2(
 	});
 var $elm$time$Time$State = F2(
 	function (taggers, processes) {
-		return {ct: processes, cL: taggers};
+		return {cv: processes, cN: taggers};
 	});
 var $elm$time$Time$init = $elm$core$Task$succeed(
 	A2($elm$time$Time$State, $elm$core$Dict$empty, $elm$core$Dict$empty));
@@ -7984,7 +7985,7 @@ var $elm$time$Time$spawnHelp = F3(
 	});
 var $elm$time$Time$onEffects = F3(
 	function (router, subs, _v0) {
-		var processes = _v0.ct;
+		var processes = _v0.cv;
 		var rightStep = F3(
 			function (_v6, id, _v7) {
 				var spawns = _v7.a;
@@ -8051,7 +8052,7 @@ var $elm$time$Time$onEffects = F3(
 var $elm$time$Time$now = _Time_now($elm$time$Time$millisToPosix);
 var $elm$time$Time$onSelfMsg = F3(
 	function (router, interval, state) {
-		var _v0 = A2($elm$core$Dict$get, interval, state.cL);
+		var _v0 = A2($elm$core$Dict$get, interval, state.cN);
 		if (_v0.$ === 1) {
 			return $elm$core$Task$succeed(state);
 		} else {
@@ -8106,7 +8107,7 @@ var $elm$browser$Browser$Events$MySub = F3(
 	});
 var $elm$browser$Browser$Events$State = F2(
 	function (subs, pids) {
-		return {cr: pids, cJ: subs};
+		return {ct: pids, cL: subs};
 	});
 var $elm$browser$Browser$Events$init = $elm$core$Task$succeed(
 	A2($elm$browser$Browser$Events$State, _List_Nil, $elm$core$Dict$empty));
@@ -8140,7 +8141,7 @@ var $elm$core$Dict$fromList = function (assocs) {
 };
 var $elm$browser$Browser$Events$Event = F2(
 	function (key, event) {
-		return {b7: event, bK: key};
+		return {b9: event, bM: key};
 	});
 var $elm$browser$Browser$Events$spawn = F3(
 	function (router, key, _v0) {
@@ -8214,7 +8215,7 @@ var $elm$browser$Browser$Events$onEffects = F3(
 			stepLeft,
 			stepBoth,
 			stepRight,
-			state.cr,
+			state.ct,
 			$elm$core$Dict$fromList(newSubs),
 			_Utils_Tuple3(_List_Nil, $elm$core$Dict$empty, _List_Nil));
 		var deadPids = _v0.a;
@@ -8242,8 +8243,8 @@ var $elm$browser$Browser$Events$onEffects = F3(
 	});
 var $elm$browser$Browser$Events$onSelfMsg = F3(
 	function (router, _v0, state) {
-		var key = _v0.bK;
-		var event = _v0.b7;
+		var key = _v0.bM;
+		var event = _v0.b9;
 		var toMessage = function (_v2) {
 			var subKey = _v2.a;
 			var _v3 = _v2.b;
@@ -8252,7 +8253,7 @@ var $elm$browser$Browser$Events$onSelfMsg = F3(
 			var decoder = _v3.c;
 			return _Utils_eq(subKey, key) ? A2(_Browser_decodeEvent, decoder, event) : $elm$core$Maybe$Nothing;
 		};
-		var messages = A2($elm$core$List$filterMap, toMessage, state.cJ);
+		var messages = A2($elm$core$List$filterMap, toMessage, state.cL);
 		return A2(
 			$elm$core$Task$andThen,
 			function (_v1) {
@@ -8294,20 +8295,20 @@ var $elm$browser$Browser$Events$onVisibilityChange = function (func) {
 	return A3(
 		$elm$browser$Browser$Events$on,
 		0,
-		info.c9,
+		info.db,
 		A2(
 			$elm$json$Json$Decode$map,
 			$elm$browser$Browser$Events$withHidden(func),
 			A2(
 				$elm$json$Json$Decode$field,
 				'target',
-				A2($elm$json$Json$Decode$field, info.dF, $elm$json$Json$Decode$bool))));
+				A2($elm$json$Json$Decode$field, info.dH, $elm$json$Json$Decode$bool))));
 };
 var $author$project$Pages$App$Tick = {$: 7};
 var $author$project$Pages$App$TickSlow = {$: 8};
 var $author$project$Logs$Tick = {$: 1};
 var $author$project$Logs$subscriptions = function (model) {
-	return model.H ? $elm$core$Platform$Sub$none : A2(
+	return model.I ? $elm$core$Platform$Sub$none : A2(
 		$elm$time$Time$every,
 		5000,
 		function (_v0) {
@@ -8331,7 +8332,7 @@ var $author$project$Pages$App$subscriptions = function (model) {
 					return $author$project$Pages$App$TickSlow;
 				}),
 				function () {
-				var _v2 = _Utils_Tuple2(model.J, model.S);
+				var _v2 = _Utils_Tuple2(model.K, model.T);
 				if ((_v2.a === 2) && (!_v2.b.$)) {
 					var _v3 = _v2.a;
 					var l = _v2.b.a;
@@ -8409,10 +8410,10 @@ var $author$project$Pages$Deploy$current = function (model) {
 			$elm$core$Basics$composeR,
 			$elm$core$List$filter(
 				function (d) {
-					return _Utils_eq(d.R, model.R);
+					return _Utils_eq(d.S, model.S);
 				}),
 			$elm$core$List$head),
-		$author$project$Page$toMaybe(model.aj));
+		$author$project$Page$toMaybe(model.ak));
 };
 var $author$project$Pages$Deploy$subscriptions = function (model) {
 	return $elm$core$Platform$Sub$batch(
@@ -8422,7 +8423,7 @@ var $author$project$Pages$Deploy$subscriptions = function (model) {
 				A2(
 					$elm$core$Maybe$map,
 					function ($) {
-						return $.bz;
+						return $.bB;
 					},
 					$author$project$Pages$Deploy$current(model)),
 				$elm$core$Maybe$Just('in_progress')) ? A2(
@@ -8432,7 +8433,7 @@ var $author$project$Pages$Deploy$subscriptions = function (model) {
 					return $author$project$Pages$Deploy$Tick;
 				}) : $elm$core$Platform$Sub$none,
 				function () {
-				var _v1 = model.S;
+				var _v1 = model.T;
 				if (!_v1.$) {
 					var l = _v1.a;
 					return A2(
@@ -8445,14 +8446,25 @@ var $author$project$Pages$Deploy$subscriptions = function (model) {
 			}()
 			]));
 };
+var $author$project$Pages$Health$Poll = {$: 9};
 var $author$project$Pages$Health$Tick = {$: 1};
-var $author$project$Pages$Health$subscriptions = function (_v0) {
-	return A2(
-		$elm$time$Time$every,
-		60000,
-		function (_v1) {
-			return $author$project$Pages$Health$Tick;
-		});
+var $author$project$Pages$Health$subscriptions = function (model) {
+	var _v0 = model.D;
+	if (_v0.$ === 2) {
+		return A2(
+			$elm$time$Time$every,
+			4000,
+			function (_v1) {
+				return $author$project$Pages$Health$Poll;
+			});
+	} else {
+		return A2(
+			$elm$time$Time$every,
+			60000,
+			function (_v2) {
+				return $author$project$Pages$Health$Tick;
+			});
+	}
 };
 var $author$project$Main$subscriptions = function (model) {
 	return $elm$core$Platform$Sub$batch(
@@ -8461,7 +8473,7 @@ var $author$project$Main$subscriptions = function (model) {
 				$elm$browser$Browser$Events$onVisibilityChange($author$project$Main$Visibility),
 				A2($elm$time$Time$every, 15000, $author$project$Main$Now),
 				function () {
-				if (model.bj) {
+				if (model.bk) {
 					var _v0 = model.l;
 					switch (_v0.$) {
 						case 0:
@@ -8506,7 +8518,7 @@ var $author$project$Main$subscriptions = function (model) {
 			]));
 };
 var $author$project$Main$ctxOf = function (model) {
-	return {aq: model.aq, Y: model.Y, bu: model.bu, cV: model.cV};
+	return {ar: model.ar, Z: model.Z, bv: model.bv, cX: model.cX};
 };
 var $elm$browser$Browser$Navigation$load = _Browser_load;
 var $author$project$Route$key = function (route) {
@@ -8534,17 +8546,17 @@ var $author$project$Pages$App$refresh = function (model) {
 	return $elm$core$Platform$Cmd$batch(
 		_List_fromArray(
 			[
-				A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp),
-				A3($author$project$Api$deploys, model.ck, 20, $author$project$Pages$App$GotDeploys),
-				A2($author$project$Api$appMetrics, model.ck, $author$project$Pages$App$GotMetrics),
-				(model.J === 4) ? $elm$core$Platform$Cmd$batch(
+				A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp),
+				A3($author$project$Api$deploys, model.cm, 20, $author$project$Pages$App$GotDeploys),
+				A2($author$project$Api$appMetrics, model.cm, $author$project$Pages$App$GotMetrics),
+				(model.K === 4) ? $elm$core$Platform$Cmd$batch(
 				_List_fromArray(
 					[
-						A2($author$project$Api$envVars, model.ck, $author$project$Pages$App$GotEnv),
-						A2($author$project$Api$domains, model.ck, $author$project$Pages$App$GotDomains),
-						A2($author$project$Api$healthCheck, model.ck, $author$project$Pages$App$GotHealthPath)
+						A2($author$project$Api$envVars, model.cm, $author$project$Pages$App$GotEnv),
+						A2($author$project$Api$domains, model.cm, $author$project$Pages$App$GotDomains),
+						A2($author$project$Api$healthCheck, model.cm, $author$project$Pages$App$GotHealthPath)
 					])) : $elm$core$Platform$Cmd$none,
-				(model.J === 3) ? A2($author$project$Api$appBackups, model.ck, $author$project$Pages$App$GotBackups) : $elm$core$Platform$Cmd$none
+				(model.K === 3) ? A2($author$project$Api$appBackups, model.cm, $author$project$Pages$App$GotBackups) : $elm$core$Platform$Cmd$none
 			]));
 };
 var $author$project$Pages$Health$refresh = function (_v0) {
@@ -8604,9 +8616,9 @@ var $author$project$Main$switch = F2(
 	function (route, model) {
 		var cache = A3(
 			$elm$core$Dict$insert,
-			$author$project$Route$key(model.ab),
+			$author$project$Route$key(model.ac),
 			model.l,
-			model.a5);
+			model.a6);
 		var _v0 = function () {
 			var _v1 = A2(
 				$elm$core$Dict$get,
@@ -8645,7 +8657,7 @@ var $author$project$Main$switch = F2(
 		return _Utils_Tuple2(
 			_Utils_update(
 				model,
-				{a5: cache, D: false, l: page, ab: route}),
+				{a6: cache, E: false, l: page, ac: route}),
 			$elm$core$Platform$Cmd$batch(
 				_List_fromArray(
 					[cmd, $author$project$Main$toTop])));
@@ -8658,7 +8670,7 @@ var $author$project$Main$navigate = F2(
 			var name = _v1.a;
 			var tab = _v1.b;
 			var p = _v0.b.a;
-			if (_Utils_eq(p.ck, name)) {
+			if (_Utils_eq(p.cm, name)) {
 				var _v2 = A2($author$project$Pages$App$setTab, tab, p);
 				var p2 = _v2.a;
 				var c = _v2.b;
@@ -8667,7 +8679,7 @@ var $author$project$Main$navigate = F2(
 						model,
 						{
 							l: $author$project$Main$AppP(p2),
-							ab: route
+							ac: route
 						}),
 					A2($elm$core$Platform$Cmd$map, $author$project$Main$AppMsg, c));
 			} else {
@@ -8723,14 +8735,14 @@ var $author$project$Main$DismissToast = function (a) {
 var $elm$core$Process$sleep = _Process_sleep;
 var $author$project$Main$toast = F4(
 	function (tone, title, detail, model) {
-		var id = model.bB + 1;
+		var id = model.bD + 1;
 		return _Utils_Tuple2(
 			_Utils_update(
 				model,
 				{
-					aY: $elm$core$Maybe$Just(
-						{dl: detail, R: id, eC: title, cN: tone}),
-					bB: id
+					aZ: $elm$core$Maybe$Just(
+						{dn: detail, S: id, eE: title, cP: tone}),
+					bD: id
 				}),
 			A2(
 				$elm$core$Task$perform,
@@ -8755,8 +8767,8 @@ var $author$project$Main$handle = F2(
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
-						{a5: $elm$core$Dict$empty}),
-					A2($elm$browser$Browser$Navigation$pushUrl, model.bK, path));
+						{a6: $elm$core$Dict$empty}),
+					A2($elm$browser$Browser$Navigation$pushUrl, model.bM, path));
 			case 3:
 				var content = o.a;
 				var label = o.b;
@@ -8863,7 +8875,7 @@ var $elm$url$Url$addPrefixed = F3(
 	});
 var $elm$url$Url$toString = function (url) {
 	var http = function () {
-		var _v0 = url.eg;
+		var _v0 = url.ei;
 		if (!_v0) {
 			return 'http://';
 		} else {
@@ -8873,17 +8885,17 @@ var $elm$url$Url$toString = function (url) {
 	return A3(
 		$elm$url$Url$addPrefixed,
 		'#',
-		url.b8,
+		url.ca,
 		A3(
 			$elm$url$Url$addPrefixed,
 			'?',
-			url.cu,
+			url.cw,
 			_Utils_ap(
 				A2(
 					$elm$url$Url$addPort,
-					url.ef,
-					_Utils_ap(http, url.dG)),
-				url.cq)));
+					url.eh,
+					_Utils_ap(http, url.dI)),
+				url.cs)));
 };
 var $author$project$Pages$App$AppDeleted = function (a) {
 	return {$: 40, a: a};
@@ -9103,7 +9115,7 @@ var $author$project$Pages$App$past = function (a) {
 };
 var $author$project$Api$DeployResult = F3(
 	function (status, deployId, error) {
-		return {dk: deployId, b6: error, bz: status};
+		return {dm: deployId, b8: error, bB: status};
 	});
 var $author$project$Api$deployResultDecoder = A4(
 	$elm$json$Json$Decode$map3,
@@ -9161,7 +9173,7 @@ var $author$project$Api$restartApp = function (name) {
 };
 var $author$project$Api$RollbackReport = F3(
 	function (restoredDate, safetyDate, started) {
-		return {en: restoredDate, er: safetyDate, eu: started};
+		return {ep: restoredDate, et: safetyDate, ew: started};
 	});
 var $author$project$Api$rollbackDecoder = A4(
 	$elm$json$Json$Decode$map3,
@@ -9260,11 +9272,11 @@ var $elm$core$String$lines = _String_lines;
 var $elm$core$String$toLower = _String_toLower;
 var $author$project$Logs$shown = function (model) {
 	var needle = $elm$core$String$toLower(
-		$elm$core$String$trim(model.aK));
+		$elm$core$String$trim(model.aL));
 	var all = A2(
 		$elm$core$Maybe$withDefault,
 		'',
-		$author$project$Page$toMaybe(model.dX));
+		$author$project$Page$toMaybe(model.dZ));
 	return (needle === '') ? all : A2(
 		$elm$core$String$join,
 		'\n',
@@ -9305,7 +9317,7 @@ var $elm$core$Task$attempt = F2(
 					task)));
 	});
 var $author$project$Logs$logId = function (model) {
-	return 'log-' + model.ae;
+	return 'log-' + model.af;
 };
 var $elm$browser$Browser$Dom$setViewportOf = _Browser_setViewportOf;
 var $author$project$Logs$toBottom = function (model) {
@@ -9330,35 +9342,35 @@ var $author$project$Logs$update = F2(
 		switch (msg.$) {
 			case 0:
 				var r = msg.a;
-				var _v1 = A2($author$project$Page$loaded, model.dX, r);
+				var _v1 = A2($author$project$Page$loaded, model.dZ, r);
 				var log = _v1.a;
 				var out = _v1.b;
 				var m = _Utils_update(
 					model,
-					{P: false, dX: log});
+					{Q: false, dZ: log});
 				return _Utils_Tuple3(
 					m,
-					m.aQ ? $author$project$Logs$toBottom(m) : $elm$core$Platform$Cmd$none,
+					m.aR ? $author$project$Logs$toBottom(m) : $elm$core$Platform$Cmd$none,
 					out);
 			case 1:
-				return model.P ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
+				return model.Q ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{P: true}),
-					A3($author$project$Api$logs, model.ae, model.aO, $author$project$Logs$GotLog),
+						{Q: true}),
+					A3($author$project$Api$logs, model.af, model.aP, $author$project$Logs$GotLog),
 					$author$project$Page$Quiet);
 			case 2:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{P: true}),
-					A3($author$project$Api$logs, model.ae, model.aO, $author$project$Logs$GotLog),
+						{Q: true}),
+					A3($author$project$Api$logs, model.af, model.aP, $author$project$Logs$GotLog),
 					$author$project$Page$Quiet);
 			case 3:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{H: !model.H}),
+						{I: !model.I}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 4:
@@ -9370,22 +9382,22 @@ var $author$project$Logs$update = F2(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{P: true, aO: n}),
-					A3($author$project$Api$logs, model.ae, n, $author$project$Logs$GotLog),
+						{Q: true, aP: n}),
+					A3($author$project$Api$logs, model.af, n, $author$project$Logs$GotLog),
 					$author$project$Page$Quiet);
 			case 5:
 				var s = msg.a;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aK: s}),
+						{aL: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 6:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{a0: !model.a0}),
+						{a1: !model.a1}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 7:
@@ -9401,7 +9413,7 @@ var $author$project$Logs$update = F2(
 					model,
 					A3(
 						$elm$file$File$Download$string,
-						model.ae + '-logs.txt',
+						model.af + '-logs.txt',
 						'text/plain',
 						$author$project$Logs$shown(model)),
 					$author$project$Page$Quiet);
@@ -9410,14 +9422,14 @@ var $author$project$Logs$update = F2(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aQ: atBottom}),
+						{aR: atBottom}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 10:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aQ: true}),
+						{aR: true}),
 					$author$project$Logs$toBottom(model),
 					$author$project$Page$Quiet);
 			default:
@@ -9443,34 +9455,34 @@ var $author$project$Pages$App$update = F3(
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$App$loaded,
-					model.ae,
+					model.af,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{ae: v});
+							{af: v});
 					});
 			case 1:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$App$loaded,
-					model.aj,
+					model.ak,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{aj: v});
+							{ak: v});
 					});
 			case 2:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$App$loaded,
-					model.aP,
+					model.aQ,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{aP: v});
+							{aQ: v});
 					});
 			case 3:
 				var r = msg.a;
@@ -9478,7 +9490,7 @@ var $author$project$Pages$App$update = F3(
 					_Utils_update(
 						model,
 						{
-							a4: $author$project$Page$fromResult(r)
+							a5: $author$project$Page$fromResult(r)
 						}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Pages$App$unauthorized(r));
@@ -9486,34 +9498,34 @@ var $author$project$Pages$App$update = F3(
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$App$loaded,
-					model.aI,
+					model.aJ,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{aI: v});
+							{aJ: v});
 					});
 			case 5:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$App$loaded,
-					model.a8,
+					model.a9,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{a8: v});
+							{a9: v});
 					});
 			case 6:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$App$loaded,
-					model.aM,
+					model.aN,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{aM: v});
+							{aN: v});
 					});
 			case 7:
 				return _Utils_Tuple3(
@@ -9521,20 +9533,20 @@ var $author$project$Pages$App$update = F3(
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
-								A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp),
-								A3($author$project$Api$deploys, model.ck, 20, $author$project$Pages$App$GotDeploys)
+								A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp),
+								A3($author$project$Api$deploys, model.cm, 20, $author$project$Pages$App$GotDeploys)
 							])),
 					$author$project$Page$Quiet);
 			case 8:
 				return _Utils_Tuple3(
 					model,
-					A2($author$project$Api$appMetrics, model.ck, $author$project$Pages$App$GotMetrics),
+					A2($author$project$Api$appMetrics, model.cm, $author$project$Pages$App$GotMetrics),
 					$author$project$Page$Quiet);
 			case 41:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ae: $author$project$Page$Loading}),
+						{af: $author$project$Page$Loading}),
 					$author$project$Pages$App$refresh(model),
 					$author$project$Page$Quiet);
 			case 9:
@@ -9542,12 +9554,12 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{cd: h}),
+						{cf: h}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 10:
 				var lm = msg.a;
-				var _v2 = model.S;
+				var _v2 = model.T;
 				if (!_v2.$) {
 					var l = _v2.a;
 					var _v3 = A2($author$project$Logs$update, lm, l);
@@ -9558,7 +9570,7 @@ var $author$project$Pages$App$update = F3(
 						_Utils_update(
 							model,
 							{
-								S: $elm$core$Maybe$Just(l2)
+								T: $elm$core$Maybe$Just(l2)
 							}),
 						A2($elm$core$Platform$Cmd$map, $author$project$Pages$App$LogsMsg, c),
 						out);
@@ -9609,7 +9621,7 @@ var $author$project$Pages$App$update = F3(
 							m,
 							A2(
 								$author$project$Api$startApp,
-								model.ck,
+								model.cm,
 								$author$project$Pages$App$Done(0)),
 							$author$project$Page$Quiet);
 					case 1:
@@ -9617,7 +9629,7 @@ var $author$project$Pages$App$update = F3(
 							m,
 							A2(
 								$author$project$Api$stopApp,
-								model.ck,
+								model.cm,
 								$author$project$Pages$App$Done(1)),
 							$author$project$Page$Quiet);
 					case 2:
@@ -9625,16 +9637,16 @@ var $author$project$Pages$App$update = F3(
 							m,
 							A2(
 								$author$project$Api$restartApp,
-								model.ck,
+								model.cm,
 								$author$project$Pages$App$Done(2)),
 							$author$project$Page$Quiet);
 					default:
 						var _v7 = A2(
 							$elm$core$Maybe$andThen,
 							function ($) {
-								return $.ce;
+								return $.cg;
 							},
-							$author$project$Page$toMaybe(model.ae));
+							$author$project$Page$toMaybe(model.af));
 						if (!_v7.$) {
 							var image = _v7.a;
 							return _Utils_Tuple3(
@@ -9642,7 +9654,7 @@ var $author$project$Pages$App$update = F3(
 								$elm$core$Platform$Cmd$batch(
 									_List_fromArray(
 										[
-											A3($author$project$Api$redeploy, model.ck, image, $author$project$Pages$App$Redeployed),
+											A3($author$project$Api$redeploy, model.cm, image, $author$project$Pages$App$Redeployed),
 											$author$project$Pages$App$delayedTick
 										])),
 								$author$project$Page$Quiet);
@@ -9666,8 +9678,8 @@ var $author$project$Pages$App$update = F3(
 				var again = $elm$core$Platform$Cmd$batch(
 					_List_fromArray(
 						[
-							A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp),
-							A3($author$project$Api$deploys, model.ck, 20, $author$project$Pages$App$GotDeploys)
+							A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp),
+							A3($author$project$Api$deploys, model.cm, 20, $author$project$Pages$App$GotDeploys)
 						]));
 				if (!r.$) {
 					return _Utils_Tuple3(
@@ -9676,7 +9688,7 @@ var $author$project$Pages$App$update = F3(
 						A3(
 							$author$project$Page$Toast,
 							0,
-							model.ck + (' ' + $author$project$Pages$App$past(action)),
+							model.cm + (' ' + $author$project$Pages$App$past(action)),
 							$elm$core$Maybe$Nothing));
 				} else {
 					var e = r.a;
@@ -9685,7 +9697,7 @@ var $author$project$Pages$App$update = F3(
 						again,
 						A2(
 							$author$project$Page$fail,
-							'Couldn\'t ' + ($author$project$Pages$App$verb(action) + (' ' + model.ck)),
+							'Couldn\'t ' + ($author$project$Pages$App$verb(action) + (' ' + model.cm)),
 							e));
 				}
 			case 15:
@@ -9696,15 +9708,15 @@ var $author$project$Pages$App$update = F3(
 				var again = $elm$core$Platform$Cmd$batch(
 					_List_fromArray(
 						[
-							A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp),
-							A3($author$project$Api$deploys, model.ck, 20, $author$project$Pages$App$GotDeploys)
+							A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp),
+							A3($author$project$Api$deploys, model.cm, 20, $author$project$Pages$App$GotDeploys)
 						]));
 				if (!r.$) {
 					var res = r.a;
-					return (res.bz === 'succeeded') ? _Utils_Tuple3(
+					return (res.bB === 'succeeded') ? _Utils_Tuple3(
 						m,
 						again,
-						A3($author$project$Page$Toast, 0, model.ck + ' redeployed', $elm$core$Maybe$Nothing)) : _Utils_Tuple3(
+						A3($author$project$Page$Toast, 0, model.cm + ' redeployed', $elm$core$Maybe$Nothing)) : _Utils_Tuple3(
 						m,
 						again,
 						A3(
@@ -9712,7 +9724,7 @@ var $author$project$Pages$App$update = F3(
 							1,
 							'Redeploy failed',
 							$elm$core$Maybe$Just(
-								A2($elm$core$Maybe$withDefault, res.bz, res.b6))));
+								A2($elm$core$Maybe$withDefault, res.bB, res.b8))));
 				} else {
 					var e = r.a;
 					return _Utils_Tuple3(
@@ -9725,7 +9737,7 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{a6: d}),
+						{a7: d}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 17:
@@ -9733,37 +9745,37 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aa: true}),
-					A3($author$project$Api$rollback, model.ck, date, $author$project$Pages$App$RolledBack),
+						{ab: true}),
+					A3($author$project$Api$rollback, model.cm, date, $author$project$Pages$App$RolledBack),
 					$author$project$Page$Quiet);
 			case 18:
 				var r = msg.a;
 				var m = _Utils_update(
 					model,
-					{aa: false});
+					{ab: false});
 				if (!r.$) {
 					var rep = r.a;
 					return _Utils_Tuple3(
 						_Utils_update(
 							m,
-							{a6: $elm$core$Maybe$Nothing}),
+							{a7: $elm$core$Maybe$Nothing}),
 						$elm$core$Platform$Cmd$batch(
 							_List_fromArray(
 								[
-									A2($author$project$Api$appBackups, model.ck, $author$project$Pages$App$GotBackups),
-									A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp)
+									A2($author$project$Api$appBackups, model.cm, $author$project$Pages$App$GotBackups),
+									A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp)
 								])),
 						A3(
 							$author$project$Page$Toast,
 							0,
-							model.ck + (' rolled back to ' + rep.en),
+							model.cm + (' rolled back to ' + rep.ep),
 							function () {
-								var _v11 = rep.er;
+								var _v11 = rep.et;
 								if (!_v11.$) {
 									var d = _v11.a;
 									return $elm$core$Maybe$Just('The data from before is saved as the ' + (d + ' backup.'));
 								} else {
-									return rep.eu ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just('The app is stopped. Start it to use the restored data.');
+									return rep.ew ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just('The app is stopped. Start it to use the restored data.');
 								}
 							}()));
 				} else {
@@ -9777,8 +9789,8 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{a4: $author$project$Page$Loading}),
-					A2($author$project$Api$appBackups, model.ck, $author$project$Pages$App$GotBackups),
+						{a5: $author$project$Page$Loading}),
+					A2($author$project$Api$appBackups, model.cm, $author$project$Pages$App$GotBackups),
 					$author$project$Page$Quiet);
 			case 20:
 				var k = msg.a;
@@ -9786,7 +9798,7 @@ var $author$project$Pages$App$update = F3(
 					_Utils_update(
 						model,
 						{
-							ay: A2($elm$core$Set$member, k, model.ay) ? A2($elm$core$Set$remove, k, model.ay) : A2($elm$core$Set$insert, k, model.ay)
+							az: A2($elm$core$Set$member, k, model.az) ? A2($elm$core$Set$remove, k, model.az) : A2($elm$core$Set$insert, k, model.az)
 						}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
@@ -9795,7 +9807,7 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ad: b, V: '', au: ''}),
+						{ae: b, W: '', av: ''}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 22:
@@ -9803,7 +9815,7 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{V: s}),
+						{W: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 23:
@@ -9811,20 +9823,20 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{au: s}),
+						{av: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 24:
-				var k = $elm$core$String$trim(model.V);
+				var k = $elm$core$String$trim(model.W);
 				return (k === '') ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aA: true}),
+						{aB: true}),
 					A4(
 						$author$project$Api$setEnv,
-						model.ck,
+						model.cm,
 						k,
-						model.au,
+						model.av,
 						$author$project$Pages$App$EnvSaved(k)),
 					$author$project$Page$Quiet);
 			case 25:
@@ -9834,8 +9846,8 @@ var $author$project$Pages$App$update = F3(
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{ad: false, V: '', au: '', aA: false}),
-						A2($author$project$Api$envVars, model.ck, $author$project$Pages$App$GotEnv),
+							{ae: false, W: '', av: '', aB: false}),
+						A2($author$project$Api$envVars, model.cm, $author$project$Pages$App$GotEnv),
 						A3(
 							$author$project$Page$Toast,
 							0,
@@ -9846,7 +9858,7 @@ var $author$project$Pages$App$update = F3(
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{aA: false}),
+							{aB: false}),
 						$elm$core$Platform$Cmd$none,
 						A2($author$project$Page$fail, 'Couldn\'t save variable', e));
 				}
@@ -9858,7 +9870,7 @@ var $author$project$Pages$App$update = F3(
 						{g: $elm$core$Maybe$Nothing}),
 					A3(
 						$author$project$Api$deleteEnv,
-						model.ck,
+						model.cm,
 						k,
 						$author$project$Pages$App$EnvDeleted(k)),
 					$author$project$Page$Quiet);
@@ -9868,7 +9880,7 @@ var $author$project$Pages$App$update = F3(
 				if (!r.$) {
 					return _Utils_Tuple3(
 						model,
-						A2($author$project$Api$envVars, model.ck, $author$project$Pages$App$GotEnv),
+						A2($author$project$Api$envVars, model.cm, $author$project$Pages$App$GotEnv),
 						A3($author$project$Page$Toast, 0, 'Deleted ' + k, $elm$core$Maybe$Nothing));
 				} else {
 					var e = r.a;
@@ -9882,18 +9894,18 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{as: s}),
+						{at: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 29:
-				var d = $elm$core$String$trim(model.as);
+				var d = $elm$core$String$trim(model.at);
 				return (d === '') ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{az: true}),
+						{aA: true}),
 					A3(
 						$author$project$Api$addDomain,
-						model.ck,
+						model.cm,
 						d,
 						$author$project$Pages$App$DomainAdded(d)),
 					$author$project$Page$Quiet);
@@ -9904,12 +9916,12 @@ var $author$project$Pages$App$update = F3(
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{as: '', az: false}),
+							{at: '', aA: false}),
 						$elm$core$Platform$Cmd$batch(
 							_List_fromArray(
 								[
-									A2($author$project$Api$domains, model.ck, $author$project$Pages$App$GotDomains),
-									A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp)
+									A2($author$project$Api$domains, model.cm, $author$project$Pages$App$GotDomains),
+									A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp)
 								])),
 						A3(
 							$author$project$Page$Toast,
@@ -9921,7 +9933,7 @@ var $author$project$Pages$App$update = F3(
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{az: false}),
+							{aA: false}),
 						$elm$core$Platform$Cmd$none,
 						A2($author$project$Page$fail, 'Couldn\'t add domain', e));
 				}
@@ -9933,7 +9945,7 @@ var $author$project$Pages$App$update = F3(
 						{g: $elm$core$Maybe$Nothing}),
 					A3(
 						$author$project$Api$removeDomain,
-						model.ck,
+						model.cm,
 						d,
 						$author$project$Pages$App$DomainRemoved(d)),
 					$author$project$Page$Quiet);
@@ -9946,8 +9958,8 @@ var $author$project$Pages$App$update = F3(
 						$elm$core$Platform$Cmd$batch(
 							_List_fromArray(
 								[
-									A2($author$project$Api$domains, model.ck, $author$project$Pages$App$GotDomains),
-									A2($author$project$Api$appDetail, model.ck, $author$project$Pages$App$GotApp)
+									A2($author$project$Api$domains, model.cm, $author$project$Pages$App$GotDomains),
+									A2($author$project$Api$appDetail, model.cm, $author$project$Pages$App$GotApp)
 								])),
 						A3($author$project$Page$Toast, 0, 'Removed ' + d, $elm$core$Maybe$Nothing));
 				} else {
@@ -9962,18 +9974,18 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ak: s}),
+						{al: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 34:
-				var p = $elm$core$String$trim(model.ak);
+				var p = $elm$core$String$trim(model.al);
 				return (p === '') ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aB: true}),
+						{aC: true}),
 					A3(
 						$author$project$Api$setHealthCheck,
-						model.ck,
+						model.cm,
 						p,
 						$author$project$Pages$App$PathSaved(p)),
 					$author$project$Page$Quiet);
@@ -9984,15 +9996,15 @@ var $author$project$Pages$App$update = F3(
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{ak: '', aB: false}),
-						A2($author$project$Api$healthCheck, model.ck, $author$project$Pages$App$GotHealthPath),
+							{al: '', aC: false}),
+						A2($author$project$Api$healthCheck, model.cm, $author$project$Pages$App$GotHealthPath),
 						A3($author$project$Page$Toast, 0, 'Health check set to ' + p, $elm$core$Maybe$Nothing));
 				} else {
 					var e = r.a;
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{aB: false}),
+							{aC: false}),
 						$elm$core$Platform$Cmd$none,
 						A2($author$project$Page$fail, 'Couldn\'t set health check', e));
 				}
@@ -10001,14 +10013,14 @@ var $author$project$Pages$App$update = F3(
 					_Utils_update(
 						model,
 						{g: $elm$core$Maybe$Nothing}),
-					A2($author$project$Api$unsetHealthCheck, model.ck, $author$project$Pages$App$PathCleared),
+					A2($author$project$Api$unsetHealthCheck, model.cm, $author$project$Pages$App$PathCleared),
 					$author$project$Page$Quiet);
 			case 37:
 				var r = msg.a;
 				if (!r.$) {
 					return _Utils_Tuple3(
 						model,
-						A2($author$project$Api$healthCheck, model.ck, $author$project$Pages$App$GotHealthPath),
+						A2($author$project$Api$healthCheck, model.cm, $author$project$Pages$App$GotHealthPath),
 						A3($author$project$Page$Toast, 0, 'Health check cleared', $elm$core$Maybe$Nothing));
 				} else {
 					var e = r.a;
@@ -10022,15 +10034,15 @@ var $author$project$Pages$App$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aZ: s}),
+						{a_: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 39:
-				return _Utils_eq(model.aZ, model.ck) ? _Utils_Tuple3(
+				return _Utils_eq(model.a_, model.cm) ? _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ai: true}),
-					A2($author$project$Api$deleteApp, model.ck, $author$project$Pages$App$AppDeleted),
+						{aj: true}),
+					A2($author$project$Api$deleteApp, model.cm, $author$project$Pages$App$AppDeleted),
 					$author$project$Page$Quiet) : _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet);
 			default:
 				var r = msg.a;
@@ -10038,22 +10050,22 @@ var $author$project$Pages$App$update = F3(
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{ai: false}),
+							{aj: false}),
 						$elm$core$Platform$Cmd$none,
 						$author$project$Page$Batch(
 							_List_fromArray(
 								[
 									$author$project$Page$Go('/'),
-									A3($author$project$Page$Toast, 0, model.ck + ' deleted', $elm$core$Maybe$Nothing)
+									A3($author$project$Page$Toast, 0, model.cm + ' deleted', $elm$core$Maybe$Nothing)
 								])));
 				} else {
 					var e = r.a;
 					return _Utils_Tuple3(
 						_Utils_update(
 							model,
-							{ai: false}),
+							{aj: false}),
 						$elm$core$Platform$Cmd$none,
-						A2($author$project$Page$fail, 'Couldn\'t delete ' + model.ck, e));
+						A2($author$project$Page$fail, 'Couldn\'t delete ' + model.cm, e));
 				}
 		}
 	});
@@ -10082,24 +10094,24 @@ var $author$project$Pages$Backups$update = F3(
 		switch (msg.$) {
 			case 0:
 				var r = msg.a;
-				var _v2 = A2($author$project$Page$loaded, model.aF, r);
+				var _v2 = A2($author$project$Page$loaded, model.aG, r);
 				var v = _v2.a;
 				var out = _v2.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aF: v}),
+						{aG: v}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 1:
 				var r = msg.a;
-				var _v3 = A2($author$project$Page$loaded, model.bz, r);
+				var _v3 = A2($author$project$Page$loaded, model.bB, r);
 				var v = _v3.a;
 				var out = _v3.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{bz: v}),
+						{bB: v}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 2:
@@ -10111,7 +10123,7 @@ var $author$project$Pages$Backups$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aF: $author$project$Page$Loading}),
+						{aG: $author$project$Page$Loading}),
 					$author$project$Pages$Backups$refresh(model),
 					$author$project$Page$Quiet);
 			case 5:
@@ -10119,32 +10131,32 @@ var $author$project$Pages$Backups$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ae: a}),
+						{af: a}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 3:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aR: true}),
+						{aS: true}),
 					$author$project$Api$runBackup($author$project$Pages$Backups$Ran),
 					$author$project$Page$Quiet);
 			default:
 				var r = msg.a;
 				var m = _Utils_update(
 					model,
-					{aR: false});
+					{aS: false});
 				if (!r.$) {
 					var rep = r.a;
 					return _Utils_Tuple3(
 						m,
 						$author$project$Pages$Backups$refresh(m),
-						$elm$core$List$isEmpty(rep.dA) ? A3(
+						$elm$core$List$isEmpty(rep.dC) ? A3(
 							$author$project$Page$Toast,
 							0,
 							'Backup finished: ' + A3(
 								$author$project$Format$plural,
-								$elm$core$List$length(rep.ex),
+								$elm$core$List$length(rep.ez),
 								'app',
 								'apps'),
 							$elm$core$Maybe$Nothing) : A3(
@@ -10152,14 +10164,14 @@ var $author$project$Pages$Backups$update = F3(
 							1,
 							'Backup finished with ' + A3(
 								$author$project$Format$plural,
-								$elm$core$List$length(rep.dA),
+								$elm$core$List$length(rep.dC),
 								'failure',
 								'failures'),
 							$elm$core$Maybe$Just(
 								A2(
 									$elm$core$String$join,
 									', ',
-									A2($elm$core$List$map, $elm$core$Tuple$first, rep.dA)))));
+									A2($elm$core$List$map, $elm$core$Tuple$first, rep.dC)))));
 				} else {
 					var e = r.a;
 					return _Utils_Tuple3(
@@ -10201,46 +10213,46 @@ var $author$project$Pages$Dashboard$update = F3(
 		switch (msg.$) {
 			case 0:
 				var r = msg.a;
-				var _v2 = A2($author$project$Page$loaded, model.N, r);
+				var _v2 = A2($author$project$Page$loaded, model.O, r);
 				var apps = _v2.a;
 				var out = _v2.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{N: apps}),
+						{O: apps}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 1:
 				var r = msg.a;
-				var _v3 = A2($author$project$Page$loaded, model.bz, r);
+				var _v3 = A2($author$project$Page$loaded, model.bB, r);
 				var v = _v3.a;
 				var out = _v3.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{bz: v}),
+						{bB: v}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 2:
 				var r = msg.a;
-				var _v4 = A2($author$project$Page$loaded, model.a9, r);
+				var _v4 = A2($author$project$Page$loaded, model.ba, r);
 				var v = _v4.a;
 				var out = _v4.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{a9: v}),
+						{ba: v}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 3:
 				var r = msg.a;
-				var _v5 = A2($author$project$Page$loaded, model.aP, r);
+				var _v5 = A2($author$project$Page$loaded, model.aQ, r);
 				var v = _v5.a;
 				var out = _v5.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aP: v}),
+						{aQ: v}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 4:
@@ -10267,7 +10279,7 @@ var $author$project$Pages$Dashboard$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{N: $author$project$Page$Loading}),
+						{O: $author$project$Page$Loading}),
 					$author$project$Api$appsSummary($author$project$Pages$Dashboard$GotApps),
 					$author$project$Page$Quiet);
 			case 7:
@@ -10275,7 +10287,7 @@ var $author$project$Pages$Dashboard$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aK: s}),
+						{aL: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 8:
@@ -10283,7 +10295,7 @@ var $author$project$Pages$Dashboard$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{cd: h}),
+						{cf: h}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 9:
@@ -10372,11 +10384,11 @@ var $author$project$Pages$Dashboard$update = F3(
 	});
 var $author$project$Pages$Deploy$NoOp = {$: 7};
 var $author$project$Pages$Deploy$isLatest = function (model) {
-	var _v0 = model.aj;
+	var _v0 = model.ak;
 	if ((_v0.$ === 1) && _v0.a.b) {
 		var _v1 = _v0.a;
 		var d = _v1.a;
-		return _Utils_eq(d.R, model.R);
+		return _Utils_eq(d.S, model.S);
 	} else {
 		return false;
 	}
@@ -10394,22 +10406,22 @@ var $author$project$Pages$Deploy$update = F3(
 		switch (msg.$) {
 			case 0:
 				var r = msg.a;
-				var _v2 = A2($author$project$Page$loaded, model.aj, r);
+				var _v2 = A2($author$project$Page$loaded, model.ak, r);
 				var v = _v2.a;
 				var out = _v2.b;
 				var m = _Utils_update(
 					model,
-					{aj: v});
+					{ak: v});
 				var _v3 = function () {
-					if ($author$project$Pages$Deploy$isLatest(m) && _Utils_eq(m.S, $elm$core$Maybe$Nothing)) {
-						var _v4 = $author$project$Logs$init(m.ck);
+					if ($author$project$Pages$Deploy$isLatest(m) && _Utils_eq(m.T, $elm$core$Maybe$Nothing)) {
+						var _v4 = $author$project$Logs$init(m.cm);
 						var l = _v4.a;
 						var c = _v4.b;
 						return _Utils_Tuple2(
 							_Utils_update(
 								m,
 								{
-									S: $elm$core$Maybe$Just(l)
+									T: $elm$core$Maybe$Just(l)
 								}),
 							A2($elm$core$Platform$Cmd$map, $author$project$Pages$Deploy$LogsMsg, c));
 					} else {
@@ -10443,10 +10455,10 @@ var $author$project$Pages$Deploy$update = F3(
 					_Utils_update(
 						model,
 						{
-							em: A2(
+							eo: A2(
 								$elm$core$Maybe$andThen,
 								function ($) {
-									return $.em;
+									return $.eo;
 								},
 								$elm$core$Result$toMaybe(r))
 						}),
@@ -10455,13 +10467,13 @@ var $author$project$Pages$Deploy$update = F3(
 			case 2:
 				return _Utils_Tuple3(
 					model,
-					A3($author$project$Api$deploys, model.ck, 50, $author$project$Pages$Deploy$GotDeploys),
+					A3($author$project$Api$deploys, model.cm, 50, $author$project$Pages$Deploy$GotDeploys),
 					$author$project$Page$Quiet);
 			case 6:
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aj: $author$project$Page$Loading}),
+						{ak: $author$project$Page$Loading}),
 					$author$project$Pages$Deploy$refresh(model),
 					$author$project$Page$Quiet);
 			case 3:
@@ -10476,7 +10488,7 @@ var $author$project$Pages$Deploy$update = F3(
 							A2(
 								$elm$core$Maybe$map,
 								function ($) {
-									return $.dX;
+									return $.dZ;
 								},
 								$author$project$Pages$Deploy$current(model))),
 						'Deploy log'));
@@ -10489,7 +10501,7 @@ var $author$project$Pages$Deploy$update = F3(
 					A2($author$project$Page$Copy, t, label));
 			case 5:
 				var lm = msg.a;
-				var _v7 = model.S;
+				var _v7 = model.T;
 				if (!_v7.$) {
 					var l = _v7.a;
 					var _v8 = A2($author$project$Logs$update, lm, l);
@@ -10500,7 +10512,7 @@ var $author$project$Pages$Deploy$update = F3(
 						_Utils_update(
 							model,
 							{
-								S: $elm$core$Maybe$Just(l2)
+								T: $elm$core$Maybe$Just(l2)
 							}),
 						A2($elm$core$Platform$Cmd$map, $author$project$Pages$Deploy$LogsMsg, c),
 						out);
@@ -10511,18 +10523,32 @@ var $author$project$Pages$Deploy$update = F3(
 				return _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet);
 		}
 	});
+var $author$project$Pages$Health$Asking = {$: 1};
+var $author$project$Pages$Health$Disarm = function (a) {
+	return {$: 6, a: a};
+};
+var $author$project$Pages$Health$Polled = function (a) {
+	return {$: 10, a: a};
+};
+var $author$project$Pages$Health$RebootStarted = function (a) {
+	return {$: 8, a: a};
+};
+var $author$project$Pages$Health$Waiting = function (a) {
+	return {$: 2, a: a};
+};
+var $author$project$Api$rebootServer = A3($author$project$Api$act, 'POST', '/server/reboot', $elm$core$Maybe$Nothing);
 var $author$project$Pages$Health$update = F3(
 	function (_v0, msg, model) {
 		switch (msg.$) {
 			case 0:
 				var r = msg.a;
-				var _v2 = A2($author$project$Page$loaded, model.a9, r);
+				var _v2 = A2($author$project$Page$loaded, model.ba, r);
 				var v = _v2.a;
 				var out = _v2.b;
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ag: false, a9: v}),
+						{ah: false, ba: v}),
 					$elm$core$Platform$Cmd$none,
 					out);
 			case 1:
@@ -10534,7 +10560,7 @@ var $author$project$Pages$Health$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ag: true}),
+						{ah: true}),
 					$author$project$Api$serverHealth($author$project$Pages$Health$GotHealth),
 					$author$project$Page$Quiet);
 			case 3:
@@ -10543,16 +10569,120 @@ var $author$project$Pages$Health$update = F3(
 					_Utils_update(
 						model,
 						{
-							av: A2($elm$core$Set$member, k, model.av) ? A2($elm$core$Set$remove, k, model.av) : A2($elm$core$Set$insert, k, model.av)
+							aw: A2($elm$core$Set$member, k, model.aw) ? A2($elm$core$Set$remove, k, model.aw) : A2($elm$core$Set$insert, k, model.aw)
 						}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
-			default:
+			case 4:
 				var cmd = msg.a;
 				return _Utils_Tuple3(
 					model,
 					$elm$core$Platform$Cmd$none,
 					A2($author$project$Page$Copy, cmd, 'Command'));
+			case 5:
+				var a = msg.a;
+				return _Utils_Tuple3(
+					_Utils_update(
+						model,
+						{g: a}),
+					function () {
+						if (!a.$) {
+							var k = a.a;
+							return A2(
+								$elm$core$Task$perform,
+								function (_v4) {
+									return $author$project$Pages$Health$Disarm(k);
+								},
+								$elm$core$Process$sleep(4000));
+						} else {
+							return $elm$core$Platform$Cmd$none;
+						}
+					}(),
+					$author$project$Page$Quiet);
+			case 6:
+				var k = msg.a;
+				return _Utils_Tuple3(
+					_Utils_eq(
+						model.g,
+						$elm$core$Maybe$Just(k)) ? _Utils_update(
+						model,
+						{g: $elm$core$Maybe$Nothing}) : model,
+					$elm$core$Platform$Cmd$none,
+					$author$project$Page$Quiet);
+			case 7:
+				return _Utils_Tuple3(
+					_Utils_update(
+						model,
+						{g: $elm$core$Maybe$Nothing, D: $author$project$Pages$Health$Asking}),
+					$author$project$Api$rebootServer($author$project$Pages$Health$RebootStarted),
+					$author$project$Page$Quiet);
+			case 8:
+				if (!msg.a.$) {
+					return _Utils_Tuple3(
+						_Utils_update(
+							model,
+							{
+								D: $author$project$Pages$Health$Waiting(
+									{bA: false})
+							}),
+						$elm$core$Platform$Cmd$none,
+						A3(
+							$author$project$Page$Toast,
+							0,
+							'Rebooting the server',
+							$elm$core$Maybe$Just('Apps are down for a minute or two. This page shows when it\'s back.')));
+				} else {
+					var e = msg.a.a;
+					return _Utils_Tuple3(
+						_Utils_update(
+							model,
+							{D: $author$project$Pages$Health$Idle}),
+						$elm$core$Platform$Cmd$none,
+						A2($author$project$Page$fail, 'Couldn\'t reboot', e));
+				}
+			case 9:
+				return _Utils_Tuple3(
+					model,
+					$author$project$Api$serverHealth($author$project$Pages$Health$Polled),
+					$author$project$Page$Quiet);
+			default:
+				var r = msg.a;
+				var _v5 = _Utils_Tuple2(model.D, r);
+				if (_v5.a.$ === 2) {
+					if (!_v5.b.$) {
+						var w = _v5.a.a;
+						var h = _v5.b.a;
+						return w.bA ? _Utils_Tuple3(
+							_Utils_update(
+								model,
+								{
+									ba: $author$project$Page$Got(h),
+									D: $author$project$Pages$Health$Idle
+								}),
+							$elm$core$Platform$Cmd$none,
+							A3($author$project$Page$Toast, 0, 'The server is back', $elm$core$Maybe$Nothing)) : _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet);
+					} else {
+						if (!_v5.b.a.$) {
+							var _v6 = _v5.b.a;
+							return _Utils_Tuple3(
+								model,
+								$elm$core$Platform$Cmd$none,
+								$author$project$Page$Failed($author$project$Api$Unauthorized));
+						} else {
+							return _Utils_Tuple3(
+								_Utils_update(
+									model,
+									{
+										D: $author$project$Pages$Health$Waiting(
+											{bA: true})
+									}),
+								$elm$core$Platform$Cmd$none,
+								$author$project$Page$Quiet);
+						}
+					}
+				} else {
+					return _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet);
+				}
 		}
 	});
 var $author$project$Pages$Settings$Disarm = function (a) {
@@ -10702,24 +10832,24 @@ var $author$project$Api$setS3 = function (input) {
 						_Utils_Tuple2(
 						'access_key_id',
 						$elm$json$Json$Encode$string(
-							$elm$core$String$trim(input.bD))),
+							$elm$core$String$trim(input.bF))),
 						_Utils_Tuple2(
 						'secret_access_key',
-						$elm$json$Json$Encode$string(input.cB)),
+						$elm$json$Json$Encode$string(input.cD)),
 						_Utils_Tuple2(
 						'bucket',
 						$elm$json$Json$Encode$string(
-							$elm$core$String$trim(input.bE))),
+							$elm$core$String$trim(input.bG))),
 						_Utils_Tuple2(
 						'region',
 						$elm$json$Json$Encode$string(
-							$elm$core$String$trim(input.bR))),
+							$elm$core$String$trim(input.bT))),
 						_Utils_Tuple2(
 						'endpoint',
-						optional(input.bH)),
+						optional(input.bJ)),
 						_Utils_Tuple2(
 						'path_prefix',
-						optional(input.bO))
+						optional(input.bQ))
 					]))));
 };
 var $author$project$Pages$Settings$update = F3(
@@ -10729,56 +10859,56 @@ var $author$project$Pages$Settings$update = F3(
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$Settings$loaded,
-					model.ba,
+					model.bb,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{ba: v});
+							{bb: v});
 					});
 			case 1:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$Settings$loaded,
-					model.bi,
+					model.bj,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{bi: v});
+							{bj: v});
 					});
 			case 2:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$Settings$loaded,
-					model.bc,
+					model.bd,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{bc: v});
+							{bd: v});
 					});
 			case 3:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$Settings$loaded,
-					model.aS,
+					model.aT,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{aS: v});
+							{aT: v});
 					});
 			case 4:
 				var r = msg.a;
 				return A3(
 					$author$project$Pages$Settings$loaded,
-					model.aL,
+					model.aM,
 					r,
 					function (v) {
 						return _Utils_update(
 							model,
-							{aL: v});
+							{aM: v});
 					});
 			case 5:
 				var a = msg.a;
@@ -10822,7 +10952,7 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aE: b, W: '', at: ''}),
+						{aF: b, X: '', au: ''}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 9:
@@ -10830,7 +10960,7 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{at: s}),
+						{au: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 10:
@@ -10838,12 +10968,12 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{W: s}),
+						{X: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 11:
-				var u = $elm$core$String$trim(model.at);
-				return ((u === '') || ($elm$core$String$length(model.W) < 10)) ? _Utils_Tuple3(
+				var u = $elm$core$String$trim(model.au);
+				return ((u === '') || ($elm$core$String$length(model.X) < 10)) ? _Utils_Tuple3(
 					model,
 					$elm$core$Platform$Cmd$none,
 					A3(
@@ -10853,11 +10983,11 @@ var $author$project$Pages$Settings$update = F3(
 						$elm$core$Maybe$Just('Pick a username and a password of at least 10 characters.'))) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aW: true}),
+						{aX: true}),
 					A3(
 						$author$project$Api$addUser,
 						u,
-						model.W,
+						model.X,
 						$author$project$Pages$Settings$UserAdded(u)),
 					$author$project$Page$Quiet);
 			case 12:
@@ -10865,12 +10995,12 @@ var $author$project$Pages$Settings$update = F3(
 				var r = msg.b;
 				var m = _Utils_update(
 					model,
-					{aW: false});
+					{aX: false});
 				if (!r.$) {
 					return _Utils_Tuple3(
 						_Utils_update(
 							m,
-							{aE: false, W: '', at: ''}),
+							{aF: false, X: '', au: ''}),
 						$author$project$Api$users($author$project$Pages$Settings$GotUsers),
 						A3(
 							$author$project$Page$Toast,
@@ -10892,8 +11022,8 @@ var $author$project$Pages$Settings$update = F3(
 						{g: $elm$core$Maybe$Nothing}),
 					A2(
 						$author$project$Api$deleteUser,
-						u.R,
-						$author$project$Pages$Settings$UserDeleted(u.cO)),
+						u.S,
+						$author$project$Pages$Settings$UserDeleted(u.cQ)),
 					$author$project$Page$Quiet);
 			case 14:
 				var name = msg.a;
@@ -10910,7 +11040,7 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aG: b, ah: '', X: ''}),
+						{aH: b, ai: '', Y: ''}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 16:
@@ -10918,7 +11048,7 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ah: s}),
+						{ai: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 17:
@@ -10926,12 +11056,12 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{X: s}),
+						{Y: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 18:
 				var id = msg.a;
-				return ($elm$core$String$length(model.X) < 10) ? _Utils_Tuple3(
+				return ($elm$core$String$length(model.Y) < 10) ? _Utils_Tuple3(
 					model,
 					$elm$core$Platform$Cmd$none,
 					A3(
@@ -10941,24 +11071,24 @@ var $author$project$Pages$Settings$update = F3(
 						$elm$core$Maybe$Just('Use at least 10 characters.'))) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aU: true}),
+						{aV: true}),
 					A4(
 						$author$project$Api$changePassword,
 						id,
-						model.X,
-						$elm$core$Maybe$Just(model.ah),
+						model.Y,
+						$elm$core$Maybe$Just(model.ai),
 						$author$project$Pages$Settings$PwChanged),
 					$author$project$Page$Quiet);
 			case 19:
 				var r = msg.a;
 				var m = _Utils_update(
 					model,
-					{aU: false});
+					{aV: false});
 				if (!r.$) {
 					return _Utils_Tuple3(
 						_Utils_update(
 							m,
-							{aG: false, ah: '', X: ''}),
+							{aH: false, ai: '', Y: ''}),
 						$elm$core$Platform$Cmd$none,
 						A3(
 							$author$project$Page$Toast,
@@ -10976,7 +11106,7 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{ar: !model.ar}),
+						{as: !model.as}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 21:
@@ -11001,7 +11131,7 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{K: b, t: $author$project$Pages$Settings$blankS3}),
+						{L: b, t: $author$project$Pages$Settings$blankS3}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 24:
@@ -11013,27 +11143,27 @@ var $author$project$Pages$Settings$update = F3(
 						case 0:
 							return _Utils_update(
 								f,
-								{bD: v});
+								{bF: v});
 						case 1:
 							return _Utils_update(
 								f,
-								{cB: v});
+								{cD: v});
 						case 2:
 							return _Utils_update(
 								f,
-								{bE: v});
+								{bG: v});
 						case 3:
 							return _Utils_update(
 								f,
-								{bR: v});
+								{bT: v});
 						case 4:
 							return _Utils_update(
 								f,
-								{bH: v});
+								{bJ: v});
 						default:
 							return _Utils_update(
 								f,
-								{bO: v});
+								{bQ: v});
 					}
 				}();
 				return _Utils_Tuple3(
@@ -11046,19 +11176,19 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aV: true}),
+						{aW: true}),
 					A2($author$project$Api$setS3, model.t, $author$project$Pages$Settings$S3Saved),
 					$author$project$Page$Quiet);
 			case 26:
 				var r = msg.a;
 				var m = _Utils_update(
 					model,
-					{aV: false});
+					{aW: false});
 				if (!r.$) {
 					return _Utils_Tuple3(
 						_Utils_update(
 							m,
-							{K: false, t: $author$project$Pages$Settings$blankS3}),
+							{L: false, t: $author$project$Pages$Settings$blankS3}),
 						$author$project$Api$s3Config($author$project$Pages$Settings$GotS3),
 						A3($author$project$Page$Toast, 0, 'S3 configuration saved', $elm$core$Maybe$Nothing));
 				} else {
@@ -11108,29 +11238,29 @@ var $author$project$Pages$Settings$update = F3(
 				return _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{Q: s}),
+						{R: s}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Page$Quiet);
 			case 30:
-				return ($elm$core$String$trim(model.Q) === '') ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
+				return ($elm$core$String$trim(model.R) === '') ? _Utils_Tuple3(model, $elm$core$Platform$Cmd$none, $author$project$Page$Quiet) : _Utils_Tuple3(
 					_Utils_update(
 						model,
-						{aT: true}),
+						{aU: true}),
 					A2(
 						$author$project$Api$setGhcr,
-						$elm$core$String$trim(model.Q),
+						$elm$core$String$trim(model.R),
 						$author$project$Pages$Settings$GhcrSaved),
 					$author$project$Page$Quiet);
 			case 31:
 				var r = msg.a;
 				var m = _Utils_update(
 					model,
-					{aT: false});
+					{aU: false});
 				if (!r.$) {
 					return _Utils_Tuple3(
 						_Utils_update(
 							m,
-							{Q: ''}),
+							{R: ''}),
 						$author$project$Api$ghcrConfig($author$project$Pages$Settings$GotGhcr),
 						A3($author$project$Page$Toast, 0, 'GHCR token saved', $elm$core$Maybe$Nothing));
 				} else {
@@ -11166,7 +11296,7 @@ var $author$project$Main$update = F2(
 					var url = msg.a.a;
 					var _v1 = _Utils_Tuple2(
 						$author$project$Route$fromUrl(url),
-						model.ab);
+						model.ac);
 					if ((_v1.a.$ === 1) && (_v1.b.$ === 1)) {
 						var _v2 = _v1.a;
 						var a = _v2.a;
@@ -11176,23 +11306,23 @@ var $author$project$Main$update = F2(
 							model,
 							A2(
 								$elm$browser$Browser$Navigation$replaceUrl,
-								model.bK,
+								model.bM,
 								$elm$url$Url$toString(url))) : _Utils_Tuple2(
 							_Utils_update(
 								model,
-								{D: false}),
+								{E: false}),
 							A2(
 								$elm$browser$Browser$Navigation$pushUrl,
-								model.bK,
+								model.bM,
 								$elm$url$Url$toString(url)));
 					} else {
 						return _Utils_Tuple2(
 							_Utils_update(
 								model,
-								{D: false}),
+								{E: false}),
 							A2(
 								$elm$browser$Browser$Navigation$pushUrl,
-								model.bK,
+								model.bM,
 								$elm$url$Url$toString(url)));
 					}
 				} else {
@@ -11212,14 +11342,14 @@ var $author$project$Main$update = F2(
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
-						{Y: t}),
+						{Z: t}),
 					$elm$core$Platform$Cmd$none);
 			case 3:
 				var z = msg.a;
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
-						{cV: z}),
+						{cX: z}),
 					$elm$core$Platform$Cmd$none);
 			case 4:
 				var r = msg.a;
@@ -11228,7 +11358,7 @@ var $author$project$Main$update = F2(
 					return _Utils_Tuple2(
 						_Utils_update(
 							model,
-							{aq: me}),
+							{ar: me}),
 						$elm$core$Platform$Cmd$none);
 				} else {
 					if (!r.a.$) {
@@ -11246,19 +11376,19 @@ var $author$project$Main$update = F2(
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
-						{bj: visible}),
-					(visible && (!model.bj)) ? $elm$core$Platform$Cmd$batch(
+						{bk: visible}),
+					(visible && (!model.bk)) ? $elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
 								$author$project$Main$refresh(model.l),
 								A2($elm$core$Task$perform, $author$project$Main$Now, $elm$time$Time$now)
 							])) : $elm$core$Platform$Cmd$none);
 			case 6:
-				var next = (model.M === 'dark') ? 'light' : 'dark';
+				var next = (model.N === 'dark') ? 'light' : 'dark';
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
-						{M: next}),
+						{N: next}),
 					$author$project$Main$out(
 						$elm$json$Json$Encode$object(
 							_List_fromArray(
@@ -11274,7 +11404,7 @@ var $author$project$Main$update = F2(
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
-						{D: !model.D}),
+						{E: !model.E}),
 					$elm$core$Platform$Cmd$none);
 			case 8:
 				var id = msg.a;
@@ -11283,12 +11413,12 @@ var $author$project$Main$update = F2(
 						A2(
 							$elm$core$Maybe$map,
 							function ($) {
-								return $.R;
+								return $.S;
 							},
-							model.aY),
+							model.aZ),
 						$elm$core$Maybe$Just(id)) ? _Utils_update(
 						model,
-						{aY: $elm$core$Maybe$Nothing}) : model,
+						{aZ: $elm$core$Maybe$Nothing}) : model,
 					$elm$core$Platform$Cmd$none);
 			case 9:
 				return _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
@@ -11618,14 +11748,14 @@ var $author$project$Main$accountMenu = function (model) {
 	var name = A2(
 		$elm$core$Maybe$map,
 		function ($) {
-			return $.cO;
+			return $.cQ;
 		},
 		A2(
 			$elm$core$Maybe$andThen,
 			function ($) {
-				return $.eL;
+				return $.eN;
 			},
-			model.aq));
+			model.ar));
 	var initial = A2(
 		$elm$core$Maybe$withDefault,
 		'·',
@@ -11655,7 +11785,7 @@ var $author$project$Main$accountMenu = function (model) {
 						A2(
 						$elm$html$Html$Attributes$attribute,
 						'aria-expanded',
-						model.D ? 'true' : 'false')
+						model.E ? 'true' : 'false')
 					]),
 				_List_fromArray(
 					[
@@ -11669,7 +11799,7 @@ var $author$project$Main$accountMenu = function (model) {
 					])),
 				A2(
 				$author$project$Ui$viewIf,
-				model.D,
+				model.E,
 				A2(
 					$elm$html$Html$div,
 					_List_fromArray(
@@ -11680,7 +11810,7 @@ var $author$project$Main$accountMenu = function (model) {
 					_List_Nil)),
 				A2(
 				$author$project$Ui$viewIf,
-				model.D,
+				model.E,
 				A2(
 					$elm$html$Html$div,
 					_List_fromArray(
@@ -11719,9 +11849,9 @@ var $author$project$Main$accountMenu = function (model) {
 													A2(
 														$elm$core$Maybe$map,
 														function ($) {
-															return $.eO;
+															return $.eQ;
 														},
-														model.aq));
+														model.ar));
 												if (!_v1.a.$) {
 													var n = _v1.a.a;
 													return n;
@@ -11931,10 +12061,10 @@ var $author$project$Icon$health = _List_fromArray(
 	]);
 var $author$project$Main$navItems = _List_fromArray(
 	[
-		{an: '/', aN: $author$project$Icon$apps, ao: 0, ap: 'Apps'},
-		{an: '/backups', aN: $author$project$Icon$backups, ao: 1, ap: 'Backups'},
-		{an: '/health', aN: $author$project$Icon$health, ao: 2, ap: 'Health'},
-		{an: '/settings', aN: $author$project$Icon$settings, ao: 3, ap: 'Settings'}
+		{ao: '/', aO: $author$project$Icon$apps, ap: 0, aq: 'Apps'},
+		{ao: '/backups', aO: $author$project$Icon$backups, ap: 1, aq: 'Backups'},
+		{ao: '/health', aO: $author$project$Icon$health, ap: 2, aq: 'Health'},
+		{ao: '/settings', aO: $author$project$Icon$settings, ap: 3, aq: 'Settings'}
 	]);
 var $author$project$Icon$back = _List_fromArray(
 	[
@@ -11951,7 +12081,7 @@ var $author$project$Ui$pageHead = function (o) {
 		_List_fromArray(
 			[
 				function () {
-				var _v0 = o.c3;
+				var _v0 = o.c5;
 				if (!_v0.$) {
 					var _v1 = _v0.a;
 					var to = _v1.a;
@@ -11994,28 +12124,28 @@ var $author$project$Ui$pageHead = function (o) {
 									[
 										$elm$html$Html$Attributes$class('page-title')
 									]),
-								o.eC),
-								$elm$core$List$isEmpty(o.dZ) ? $author$project$Ui$none : A2(
+								o.eE),
+								$elm$core$List$isEmpty(o.d$) ? $author$project$Ui$none : A2(
 								$elm$html$Html$div,
 								_List_fromArray(
 									[
 										$elm$html$Html$Attributes$class('page-meta')
 									]),
-								o.dZ)
+								o.d$)
 							])),
-						$elm$core$List$isEmpty(o.cW) ? $author$project$Ui$none : A2(
+						$elm$core$List$isEmpty(o.cY) ? $author$project$Ui$none : A2(
 						$elm$html$Html$div,
 						_List_fromArray(
 							[
 								$elm$html$Html$Attributes$class('page-actions')
 							]),
-						o.cW)
+						o.cY)
 					]))
 			]));
 };
 var $author$project$Main$pageTitle = function (model) {
 	var name = function () {
-		var _v0 = model.ab;
+		var _v0 = model.ac;
 		switch (_v0.$) {
 			case 0:
 				return 'Apps';
@@ -12102,7 +12232,7 @@ var $author$project$Ui$btn = F3(
 							_Utils_Tuple2('busy', o.m)
 						])),
 					$elm$html$Html$Attributes$type_('button'),
-					$elm$html$Html$Events$onClick(o.Z),
+					$elm$html$Html$Events$onClick(o._),
 					$elm$html$Html$Attributes$disabled(o.v || o.m)
 				]),
 			content);
@@ -12110,7 +12240,7 @@ var $author$project$Ui$btn = F3(
 var $author$project$Ui$confirm = function (o) {
 	var isArmed = _Utils_eq(
 		o.g,
-		$elm$core$Maybe$Just(o.bK));
+		$elm$core$Maybe$Just(o.bM));
 	return A2(
 		$elm$html$Html$button,
 		_Utils_ap(
@@ -12123,7 +12253,7 @@ var $author$project$Ui$confirm = function (o) {
 						A2(
 							$elm$core$List$map,
 							$elm$core$Basics$append('btn-'),
-							$elm$core$String$words(o.bq)))),
+							$elm$core$String$words(o.br)))),
 					$elm$html$Html$Attributes$classList(
 					_List_fromArray(
 						[
@@ -12132,11 +12262,11 @@ var $author$project$Ui$confirm = function (o) {
 					$elm$html$Html$Attributes$type_('button'),
 					$elm$html$Html$Attributes$disabled(o.v),
 					$elm$html$Html$Events$onClick(
-					isArmed ? o.bs : o.bl(
-						$elm$core$Maybe$Just(o.bK)))
+					isArmed ? o.bt : o.bm(
+						$elm$core$Maybe$Just(o.bM)))
 				]),
 			function () {
-				var _v0 = _Utils_Tuple2(isArmed, o.bk);
+				var _v0 = _Utils_Tuple2(isArmed, o.bl);
 				if ((!_v0.a) && (!_v0.b.$)) {
 					var l = _v0.b.a;
 					return _List_fromArray(
@@ -12158,9 +12288,9 @@ var $author$project$Ui$confirm = function (o) {
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(o.bn)
+						$elm$html$Html$text(o.bo)
 					]))
-			]) : o.ap);
+			]) : o.aq);
 };
 var $author$project$Icon$deploy = _List_fromArray(
 	[
@@ -12208,7 +12338,7 @@ var $author$project$Pages$App$actionBar = F2(
 					{
 						m: false,
 						v: busy,
-						Z: $author$project$Pages$App$Do(2)
+						_: $author$project$Pages$App$Do(2)
 					},
 					_List_fromArray(
 						[
@@ -12235,8 +12365,8 @@ var $author$project$Pages$App$actionBar = F2(
 					'outline',
 					{
 						m: false,
-						v: busy || _Utils_eq(app.ce, $elm$core$Maybe$Nothing),
-						Z: $author$project$Pages$App$Do(3)
+						v: busy || _Utils_eq(app.cg, $elm$core$Maybe$Nothing),
+						_: $author$project$Pages$App$Do(3)
 					},
 					_List_fromArray(
 						[
@@ -12259,28 +12389,28 @@ var $author$project$Pages$App$actionBar = F2(
 							$elm$html$Html$text(
 							is(3) ? 'Deploying…' : 'Redeploy')
 						])),
-					(app.cF === 'running') ? $author$project$Ui$confirm(
+					(app.cH === 'running') ? $author$project$Ui$confirm(
 					{
-						bk: $elm$core$Maybe$Nothing,
-						bl: $author$project$Pages$App$Arm,
+						bl: $elm$core$Maybe$Nothing,
+						bm: $author$project$Pages$App$Arm,
 						g: model.g,
-						bn: 'Tap to stop',
+						bo: 'Tap to stop',
 						v: busy,
-						bK: 'stop',
-						bq: 'outline',
-						ap: _List_fromArray(
+						bM: 'stop',
+						br: 'outline',
+						aq: _List_fromArray(
 							[
 								A2($author$project$Icon$viewSized, 16, $author$project$Icon$stop),
 								$elm$html$Html$text('Stop')
 							]),
-						bs: $author$project$Pages$App$Do(1)
+						bt: $author$project$Pages$App$Do(1)
 					}) : A3(
 					$author$project$Ui$btn,
 					'outline',
 					{
 						m: is(0),
 						v: busy,
-						Z: $author$project$Pages$App$Do(0)
+						_: $author$project$Pages$App$Do(0)
 					},
 					_List_fromArray(
 						[
@@ -12484,7 +12614,7 @@ var $author$project$Pages$App$confirmRollback = F5(
 					_List_fromArray(
 						[
 							$elm$html$Html$text(
-							'Roll ' + (app.ck + (' back to ' + (A2($author$project$Format$day, ctx.Y, b.di) + '?'))))
+							'Roll ' + (app.cm + (' back to ' + (A2($author$project$Format$day, ctx.Z, b.dk) + '?'))))
 						])),
 					A2(
 					$elm$html$Html$ul,
@@ -12532,7 +12662,7 @@ var $author$project$Pages$App$confirmRollback = F5(
 							_List_fromArray(
 								[
 									$elm$html$Html$text(
-									(app.cF === 'stopped') ? 'The app is stopped and stays stopped.' : 'The app is down for a moment while its data is swapped.')
+									(app.cH === 'stopped') ? 'The app is stopped and stays stopped.' : 'The app is down for a moment while its data is swapped.')
 								])),
 							A2(
 							$elm$html$Html$li,
@@ -12562,9 +12692,9 @@ var $author$project$Pages$App$confirmRollback = F5(
 							$author$project$Ui$btn,
 							'danger',
 							{
-								m: model.aa,
+								m: model.ab,
 								v: false,
-								Z: $author$project$Pages$App$RollBack(b.di)
+								_: $author$project$Pages$App$RollBack(b.dk)
 							},
 							_List_fromArray(
 								[
@@ -12576,8 +12706,8 @@ var $author$project$Pages$App$confirmRollback = F5(
 							'ghost',
 							{
 								m: false,
-								v: model.aa,
-								Z: $author$project$Pages$App$Choose($elm$core$Maybe$Nothing)
+								v: model.ab,
+								_: $author$project$Pages$App$Choose($elm$core$Maybe$Nothing)
 							},
 							_List_fromArray(
 								[
@@ -12586,7 +12716,7 @@ var $author$project$Pages$App$confirmRollback = F5(
 						])),
 					A2(
 					$author$project$Ui$viewIf,
-					model.aa,
+					model.ab,
 					$author$project$Ui$hint(
 						_List_fromArray(
 							[
@@ -12700,7 +12830,7 @@ var $author$project$Ui$section = F2(
 							_List_Nil,
 							_List_fromArray(
 								[
-									$elm$html$Html$text(o.eC)
+									$elm$html$Html$text(o.eE)
 								])),
 							A2($elm$core$Maybe$withDefault, $author$project$Ui$none, o.y)
 						])),
@@ -13068,8 +13198,8 @@ var $elm$time$Time$toAdjustedMinutesHelp = F3(
 			} else {
 				var era = eras.a;
 				var olderEras = eras.b;
-				if (_Utils_cmp(era.bT, posixMinutes) < 0) {
-					return posixMinutes + era.cp;
+				if (_Utils_cmp(era.bV, posixMinutes) < 0) {
+					return posixMinutes + era.cr;
 				} else {
 					var $temp$defaultOffset = defaultOffset,
 						$temp$posixMinutes = posixMinutes,
@@ -13105,15 +13235,15 @@ var $elm$time$Time$toCivil = function (minutes) {
 	var month = mp + ((mp < 10) ? 3 : (-9));
 	var year = yearOfEra + (era * 400);
 	return {
-		b2: (dayOfYear - ((((153 * mp) + 2) / 5) | 0)) + 1,
-		cj: month,
-		cU: year + ((month <= 2) ? 1 : 0)
+		b4: (dayOfYear - ((((153 * mp) + 2) / 5) | 0)) + 1,
+		cl: month,
+		cW: year + ((month <= 2) ? 1 : 0)
 	};
 };
 var $elm$time$Time$toDay = F2(
 	function (zone, time) {
 		return $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).b2;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).b4;
 	});
 var $elm$time$Time$toHour = F2(
 	function (zone, time) {
@@ -13147,7 +13277,7 @@ var $elm$time$Time$Sep = 8;
 var $elm$time$Time$toMonth = F2(
 	function (zone, time) {
 		var _v0 = $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).cj;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).cl;
 		switch (_v0) {
 			case 1:
 				return 0;
@@ -13178,7 +13308,7 @@ var $elm$time$Time$toMonth = F2(
 var $elm$time$Time$toYear = F2(
 	function (zone, time) {
 		return $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).cU;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).cW;
 	});
 var $author$project$Format$absolute = F2(
 	function (zone, stamp) {
@@ -13219,13 +13349,13 @@ var $author$project$Ui$time = F2(
 			_List_fromArray(
 				[
 					$elm$html$Html$Attributes$title(
-					A2($author$project$Format$absolute, ctx.cV, stamp)),
+					A2($author$project$Format$absolute, ctx.cX, stamp)),
 					A2($elm$html$Html$Attributes$attribute, 'datetime', stamp)
 				]),
 			_List_fromArray(
 				[
 					$elm$html$Html$text(
-					A2($author$project$Format$relative, ctx.Y, stamp))
+					A2($author$project$Format$relative, ctx.Z, stamp))
 				]));
 	});
 var $author$project$Format$todayUtc = function (now) {
@@ -13238,14 +13368,14 @@ var $author$project$Format$todayUtc = function (now) {
 };
 var $author$project$Pages$App$backupsSection = F3(
 	function (ctx, model, app) {
-		var today = $author$project$Format$todayUtc(ctx.Y);
+		var today = $author$project$Format$todayUtc(ctx.Z);
 		return A2(
 			$author$project$Ui$section,
-			{y: $elm$core$Maybe$Nothing, A: true, eC: 'Backups'},
+			{y: $elm$core$Maybe$Nothing, A: true, eE: 'Backups'},
 			_List_fromArray(
 				[
 					function () {
-					var _v0 = model.a4;
+					var _v0 = model.a5;
 					switch (_v0.$) {
 						case 0:
 							return $author$project$Ui$skeletonRows(3);
@@ -13303,8 +13433,8 @@ var $author$project$Pages$App$backupsSection = F3(
 										F2(
 											function (i, b) {
 												var open = _Utils_eq(
-													model.a6,
-													$elm$core$Maybe$Just(b.di));
+													model.a7,
+													$elm$core$Maybe$Just(b.dk));
 												return A2(
 													$elm$html$Html$li,
 													_List_fromArray(
@@ -13349,15 +13479,15 @@ var $author$project$Pages$App$backupsSection = F3(
 																					_List_fromArray(
 																						[
 																							$elm$html$Html$text(
-																							A2($author$project$Format$day, ctx.Y, b.di))
+																							A2($author$project$Format$day, ctx.Z, b.dk))
 																						])),
 																					A2(
 																					$author$project$Ui$viewIf,
-																					_Utils_eq(b.di, today),
+																					_Utils_eq(b.dk, today),
 																					A2($author$project$Ui$chip, 'outline', 'today')),
 																					A2(
 																					$author$project$Ui$viewIf,
-																					(!i) && (!_Utils_eq(b.di, today)),
+																					(!i) && (!_Utils_eq(b.dk, today)),
 																					A2($author$project$Ui$chip, 'outline', 'latest'))
 																				])),
 																			A2(
@@ -13369,9 +13499,9 @@ var $author$project$Pages$App$backupsSection = F3(
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$text(
-																					$author$project$Format$bytes(b.cD)),
+																					$author$project$Format$bytes(b.cF)),
 																					function () {
-																					var _v1 = b.dR;
+																					var _v1 = b.dT;
 																					if (!_v1.$) {
 																						var t = _v1.a;
 																						return A2(
@@ -13396,9 +13526,9 @@ var $author$project$Pages$App$backupsSection = F3(
 																		'outline sm',
 																		{
 																			m: false,
-																			v: model.aa,
-																			Z: $author$project$Pages$App$Choose(
-																				$elm$core$Maybe$Just(b.di))
+																			v: model.ab,
+																			_: $author$project$Pages$App$Choose(
+																				$elm$core$Maybe$Just(b.dk))
 																		},
 																		_List_fromArray(
 																			[
@@ -13415,7 +13545,7 @@ var $author$project$Pages$App$backupsSection = F3(
 																model,
 																app,
 																b,
-																_Utils_eq(b.di, today)))
+																_Utils_eq(b.dk, today)))
 														]));
 											}),
 										bs));
@@ -13568,11 +13698,11 @@ var $author$project$Pages$App$dangerZone = function (model) {
 								_List_fromArray(
 									[
 										$elm$html$Html$Attributes$type_('text'),
-										$elm$html$Html$Attributes$placeholder('type “' + (model.ck + '” to confirm')),
+										$elm$html$Html$Attributes$placeholder('type “' + (model.cm + '” to confirm')),
 										$elm$html$Html$Attributes$autocomplete(false),
 										$elm$html$Html$Attributes$spellcheck(false),
 										A2($elm$html$Html$Attributes$attribute, 'autocapitalize', 'none'),
-										$elm$html$Html$Attributes$value(model.aZ),
+										$elm$html$Html$Attributes$value(model.a_),
 										$elm$html$Html$Events$onInput($author$project$Pages$App$Typed)
 									]),
 								_List_Nil),
@@ -13584,11 +13714,11 @@ var $author$project$Pages$App$dangerZone = function (model) {
 										$elm$html$Html$Attributes$classList(
 										_List_fromArray(
 											[
-												_Utils_Tuple2('busy', model.ai)
+												_Utils_Tuple2('busy', model.aj)
 											])),
 										$elm$html$Html$Attributes$type_('submit'),
 										$elm$html$Html$Attributes$disabled(
-										(!_Utils_eq(model.aZ, model.ck)) || model.ai)
+										(!_Utils_eq(model.a_, model.cm)) || model.aj)
 									]),
 								_List_fromArray(
 									[
@@ -13626,7 +13756,7 @@ var $author$project$Route$appTabHref = F2(
 	});
 var $author$project$Pages$App$deployHref = F2(
 	function (name, d) {
-		return A2($author$project$Route$appTabHref, name, 0) + ('/deploys/' + d.R);
+		return A2($author$project$Route$appTabHref, name, 0) + ('/deploys/' + d.S);
 	});
 var $author$project$Format$shortSha = $elm$core$String$left(7);
 var $author$project$Ui$statusTone = function (state) {
@@ -13710,7 +13840,7 @@ var $author$project$Pages$App$deployRow = F5(
 						[
 							$elm$html$Html$Attributes$class('row-main'),
 							$elm$html$Html$Attributes$href(
-							A2($author$project$Pages$App$deployHref, app.ck, d))
+							A2($author$project$Pages$App$deployHref, app.cm, d))
 						]),
 					_List_fromArray(
 						[
@@ -13730,7 +13860,7 @@ var $author$project$Pages$App$deployRow = F5(
 										]),
 									_List_fromArray(
 										[
-											$author$project$Ui$statusChip(d.bz),
+											$author$project$Ui$statusChip(d.bB),
 											A2(
 											$author$project$Ui$viewIf,
 											live,
@@ -13744,7 +13874,7 @@ var $author$project$Pages$App$deployRow = F5(
 											_List_fromArray(
 												[
 													function () {
-													var _v0 = d.dC;
+													var _v0 = d.dE;
 													if (!_v0.$) {
 														var sha = _v0.a;
 														return A2(
@@ -13762,7 +13892,7 @@ var $author$project$Pages$App$deployRow = F5(
 														return $author$project$Ui$none;
 													}
 												}(),
-													A2($author$project$Ui$time, ctx, d.bF)
+													A2($author$project$Ui$time, ctx, d.bH)
 												]))
 										])),
 									A2(
@@ -13773,10 +13903,10 @@ var $author$project$Pages$App$deployRow = F5(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(d.ce)
+											$elm$html$Html$text(d.cg)
 										])),
 									function () {
-									var _v1 = d.b6;
+									var _v1 = d.b8;
 									if (!_v1.$) {
 										var err = _v1.a;
 										return A2(
@@ -13809,12 +13939,12 @@ var $author$project$Pages$App$deployRow = F5(
 	});
 var $author$project$Pages$App$deploysSection = F3(
 	function (ctx, model, app) {
-		var _v0 = model.aj;
+		var _v0 = model.ak;
 		switch (_v0.$) {
 			case 0:
 				return A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: true, eC: 'Deploys'},
+					{y: $elm$core$Maybe$Nothing, A: true, eE: 'Deploys'},
 					_List_fromArray(
 						[
 							$author$project$Ui$skeletonRows(4)
@@ -13823,7 +13953,7 @@ var $author$project$Pages$App$deploysSection = F3(
 				var e = _v0.a;
 				return A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: false, eC: 'Deploys'},
+					{y: $elm$core$Maybe$Nothing, A: false, eE: 'Deploys'},
 					_List_fromArray(
 						[
 							A3($author$project$Ui$errorNote, 'deploys', e, $elm$core$Maybe$Nothing)
@@ -13832,7 +13962,7 @@ var $author$project$Pages$App$deploysSection = F3(
 				if (!_v0.a.b) {
 					return A2(
 						$author$project$Ui$section,
-						{y: $elm$core$Maybe$Nothing, A: true, eC: 'Deploys'},
+						{y: $elm$core$Maybe$Nothing, A: true, eE: 'Deploys'},
 						_List_fromArray(
 							[
 								$author$project$Ui$empty('No deploys yet.')
@@ -13842,13 +13972,13 @@ var $author$project$Pages$App$deploysSection = F3(
 					var liveId = A2(
 						$elm$core$Maybe$map,
 						function ($) {
-							return $.R;
+							return $.S;
 						},
 						$elm$core$List$head(
 							A2(
 								$elm$core$List$filter,
 								function (d) {
-									return d.bz === 'succeeded';
+									return d.bB === 'succeeded';
 								},
 								ds)));
 					return A2(
@@ -13856,7 +13986,7 @@ var $author$project$Pages$App$deploysSection = F3(
 						{
 							y: $elm$core$Maybe$Nothing,
 							A: true,
-							eC: 'Last ' + A3(
+							eE: 'Last ' + A3(
 								$author$project$Format$plural,
 								$elm$core$List$length(ds),
 								'deploy',
@@ -13879,7 +14009,7 @@ var $author$project$Pages$App$deploysSection = F3(
 												ctx,
 												app,
 												_Utils_eq(
-													$elm$core$Maybe$Just(d.R),
+													$elm$core$Maybe$Just(d.S),
 													liveId),
 												i,
 												d);
@@ -13912,11 +14042,11 @@ var $author$project$Icon$x = _List_fromArray(
 var $author$project$Pages$App$domainsSection = function (model) {
 	return A2(
 		$author$project$Ui$section,
-		{y: $elm$core$Maybe$Nothing, A: true, eC: 'Custom domains'},
+		{y: $elm$core$Maybe$Nothing, A: true, eE: 'Custom domains'},
 		_List_fromArray(
 			[
 				function () {
-				var _v0 = model.a8;
+				var _v0 = model.a9;
 				_v0$2:
 				while (true) {
 					switch (_v0.$) {
@@ -13959,18 +14089,18 @@ var $author$project$Pages$App$domainsSection = function (model) {
 																])),
 															$author$project$Ui$confirm(
 															{
-																bk: $elm$core$Maybe$Just('Remove ' + d),
-																bl: $author$project$Pages$App$Arm,
+																bl: $elm$core$Maybe$Just('Remove ' + d),
+																bm: $author$project$Pages$App$Arm,
 																g: model.g,
-																bn: 'Remove',
+																bo: 'Remove',
 																v: false,
-																bK: 'domain:' + d,
-																bq: 'icon',
-																ap: _List_fromArray(
+																bM: 'domain:' + d,
+																br: 'icon',
+																aq: _List_fromArray(
 																	[
 																		$author$project$Icon$view($author$project$Icon$x)
 																	]),
-																bs: $author$project$Pages$App$RemoveDomain(d)
+																bt: $author$project$Pages$App$RemoveDomain(d)
 															})
 														]));
 											}),
@@ -14015,7 +14145,7 @@ var $author$project$Pages$App$domainsSection = function (model) {
 								$elm$html$Html$Attributes$autocomplete(false),
 								$elm$html$Html$Attributes$spellcheck(false),
 								A2($elm$html$Html$Attributes$attribute, 'autocapitalize', 'none'),
-								$elm$html$Html$Attributes$value(model.as),
+								$elm$html$Html$Attributes$value(model.at),
 								$elm$html$Html$Events$onInput($author$project$Pages$App$NewDomain)
 							]),
 						_List_Nil),
@@ -14027,11 +14157,11 @@ var $author$project$Pages$App$domainsSection = function (model) {
 								$elm$html$Html$Attributes$classList(
 								_List_fromArray(
 									[
-										_Utils_Tuple2('busy', model.az)
+										_Utils_Tuple2('busy', model.aA)
 									])),
 								$elm$html$Html$Attributes$type_('submit'),
 								$elm$html$Html$Attributes$disabled(
-								model.az || ($elm$core$String$trim(model.as) === ''))
+								model.aA || ($elm$core$String$trim(model.at) === ''))
 							]),
 						_List_fromArray(
 							[
@@ -14083,14 +14213,14 @@ var $author$project$Pages$App$envSection = function (model) {
 	return A2(
 		$author$project$Ui$section,
 		{
-			y: model.ad ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
+			y: model.ae ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
 				A3(
 					$author$project$Ui$btn,
 					'ghost sm',
 					{
 						m: false,
 						v: false,
-						Z: $author$project$Pages$App$StartAdding(true)
+						_: $author$project$Pages$App$StartAdding(true)
 					},
 					_List_fromArray(
 						[
@@ -14098,12 +14228,12 @@ var $author$project$Pages$App$envSection = function (model) {
 							$elm$html$Html$text('Add')
 						]))),
 			A: true,
-			eC: 'Environment'
+			eE: 'Environment'
 		},
 		_List_fromArray(
 			[
 				function () {
-				var _v0 = model.aI;
+				var _v0 = model.aJ;
 				switch (_v0.$) {
 					case 0:
 						return $author$project$Ui$skeletonRows(2);
@@ -14123,7 +14253,7 @@ var $author$project$Pages$App$envSection = function (model) {
 						if (!_v0.a.b) {
 							return A2(
 								$author$project$Ui$viewIf,
-								!model.ad,
+								!model.ae,
 								$author$project$Ui$empty('No environment variables set.'));
 						} else {
 							var vars = _v0.a;
@@ -14137,7 +14267,7 @@ var $author$project$Pages$App$envSection = function (model) {
 									$elm$core$List$indexedMap,
 									F2(
 										function (i, e) {
-											var shown = A2($elm$core$Set$member, e.bK, model.ay);
+											var shown = A2($elm$core$Set$member, e.bM, model.az);
 											return A2(
 												$elm$html$Html$li,
 												_List_fromArray(
@@ -14163,7 +14293,7 @@ var $author$project$Pages$App$envSection = function (model) {
 																	]),
 																_List_fromArray(
 																	[
-																		$elm$html$Html$text(e.bK)
+																		$elm$html$Html$text(e.bM)
 																	])),
 																shown ? A2(
 																$elm$html$Html$div,
@@ -14173,7 +14303,7 @@ var $author$project$Pages$App$envSection = function (model) {
 																	]),
 																_List_fromArray(
 																	[
-																		(e.eM === '') ? A2(
+																		(e.eO === '') ? A2(
 																		$elm$html$Html$span,
 																		_List_fromArray(
 																			[
@@ -14182,7 +14312,7 @@ var $author$project$Pages$App$envSection = function (model) {
 																		_List_fromArray(
 																			[
 																				$elm$html$Html$text('(empty)')
-																			])) : $elm$html$Html$text(e.eM)
+																			])) : $elm$html$Html$text(e.eO)
 																	])) : A2(
 																$elm$html$Html$div,
 																_List_fromArray(
@@ -14202,7 +14332,7 @@ var $author$project$Pages$App$envSection = function (model) {
 																$elm$html$Html$Attributes$class('icon-btn'),
 																$elm$html$Html$Attributes$type_('button'),
 																$elm$html$Html$Events$onClick(
-																$author$project$Pages$App$ToggleReveal(e.bK)),
+																$author$project$Pages$App$ToggleReveal(e.bM)),
 																A2(
 																$elm$html$Html$Attributes$attribute,
 																'aria-pressed',
@@ -14212,7 +14342,7 @@ var $author$project$Pages$App$envSection = function (model) {
 																'aria-label',
 																_Utils_ap(
 																	shown ? 'Hide ' : 'Show ',
-																	e.bK))
+																	e.bM))
 															]),
 														_List_fromArray(
 															[
@@ -14221,18 +14351,18 @@ var $author$project$Pages$App$envSection = function (model) {
 															])),
 														$author$project$Ui$confirm(
 														{
-															bk: $elm$core$Maybe$Just('Delete ' + e.bK),
-															bl: $author$project$Pages$App$Arm,
+															bl: $elm$core$Maybe$Just('Delete ' + e.bM),
+															bm: $author$project$Pages$App$Arm,
 															g: model.g,
-															bn: 'Delete',
+															bo: 'Delete',
 															v: false,
-															bK: 'env:' + e.bK,
-															bq: 'icon',
-															ap: _List_fromArray(
+															bM: 'env:' + e.bM,
+															br: 'icon',
+															aq: _List_fromArray(
 																[
 																	$author$project$Icon$view($author$project$Icon$trash)
 																]),
-															bs: $author$project$Pages$App$DeleteEnv(e.bK)
+															bt: $author$project$Pages$App$DeleteEnv(e.bM)
 														})
 													]));
 										}),
@@ -14242,7 +14372,7 @@ var $author$project$Pages$App$envSection = function (model) {
 			}(),
 				A2(
 				$author$project$Ui$viewIf,
-				model.ad,
+				model.ae,
 				A2(
 					$elm$html$Html$form,
 					_List_fromArray(
@@ -14254,7 +14384,7 @@ var $author$project$Pages$App$envSection = function (model) {
 									_Utils_Tuple2(
 									'bordered-top',
 									!_Utils_eq(
-										$author$project$Page$toMaybe(model.aI),
+										$author$project$Page$toMaybe(model.aJ),
 										$elm$core$Maybe$Just(_List_Nil)))
 								])),
 							$elm$html$Html$Events$onSubmit($author$project$Pages$App$SaveEnv)
@@ -14272,7 +14402,7 @@ var $author$project$Pages$App$envSection = function (model) {
 									$elm$html$Html$Attributes$spellcheck(false),
 									A2($elm$html$Html$Attributes$attribute, 'autocapitalize', 'characters'),
 									A2($elm$html$Html$Attributes$attribute, 'required', ''),
-									$elm$html$Html$Attributes$value(model.V),
+									$elm$html$Html$Attributes$value(model.W),
 									$elm$html$Html$Events$onInput($author$project$Pages$App$NewKey),
 									$elm$html$Html$Attributes$autofocus(true)
 								]),
@@ -14284,7 +14414,7 @@ var $author$project$Pages$App$envSection = function (model) {
 									$elm$html$Html$Attributes$type_('password'),
 									$elm$html$Html$Attributes$placeholder('value'),
 									$elm$html$Html$Attributes$autocomplete(false),
-									$elm$html$Html$Attributes$value(model.au),
+									$elm$html$Html$Attributes$value(model.av),
 									$elm$html$Html$Events$onInput($author$project$Pages$App$NewValue)
 								]),
 							_List_Nil),
@@ -14304,11 +14434,11 @@ var $author$project$Pages$App$envSection = function (model) {
 											$elm$html$Html$Attributes$classList(
 											_List_fromArray(
 												[
-													_Utils_Tuple2('busy', model.aA)
+													_Utils_Tuple2('busy', model.aB)
 												])),
 											$elm$html$Html$Attributes$type_('submit'),
 											$elm$html$Html$Attributes$disabled(
-											model.aA || ($elm$core$String$trim(model.V) === ''))
+											model.aB || ($elm$core$String$trim(model.W) === ''))
 										]),
 									_List_fromArray(
 										[
@@ -14320,7 +14450,7 @@ var $author$project$Pages$App$envSection = function (model) {
 									{
 										m: false,
 										v: false,
-										Z: $author$project$Pages$App$StartAdding(false)
+										_: $author$project$Pages$App$StartAdding(false)
 									},
 									_List_fromArray(
 										[
@@ -14344,7 +14474,7 @@ var $author$project$Pages$App$healthCheckSection = function (model) {
 	var current = A2(
 		$elm$core$Maybe$andThen,
 		$elm$core$Basics$identity,
-		$author$project$Page$toMaybe(model.aM));
+		$author$project$Page$toMaybe(model.aN));
 	return A2(
 		$author$project$Ui$section,
 		{
@@ -14353,28 +14483,28 @@ var $author$project$Pages$App$healthCheckSection = function (model) {
 				function (_v0) {
 					return $author$project$Ui$confirm(
 						{
-							bk: $elm$core$Maybe$Nothing,
-							bl: $author$project$Pages$App$Arm,
+							bl: $elm$core$Maybe$Nothing,
+							bm: $author$project$Pages$App$Arm,
 							g: model.g,
-							bn: 'Clear it?',
+							bo: 'Clear it?',
 							v: false,
-							bK: 'clear-path',
-							bq: 'ghost sm',
-							ap: _List_fromArray(
+							bM: 'clear-path',
+							br: 'ghost sm',
+							aq: _List_fromArray(
 								[
 									$elm$html$Html$text('Clear')
 								]),
-							bs: $author$project$Pages$App$ClearPath
+							bt: $author$project$Pages$App$ClearPath
 						});
 				},
 				current),
 			A: false,
-			eC: 'Health check'
+			eE: 'Health check'
 		},
 		_List_fromArray(
 			[
 				function () {
-				var _v1 = _Utils_Tuple2(model.aM, current);
+				var _v1 = _Utils_Tuple2(model.aN, current);
 				if (_v1.a.$ === 2) {
 					var e = _v1.a.a;
 					return A3($author$project$Ui$errorNote, 'health check', e, $elm$core$Maybe$Nothing);
@@ -14432,7 +14562,7 @@ var $author$project$Pages$App$healthCheckSection = function (model) {
 								$elm$html$Html$Attributes$autocomplete(false),
 								$elm$html$Html$Attributes$spellcheck(false),
 								A2($elm$html$Html$Attributes$attribute, 'autocapitalize', 'none'),
-								$elm$html$Html$Attributes$value(model.ak),
+								$elm$html$Html$Attributes$value(model.al),
 								$elm$html$Html$Events$onInput($author$project$Pages$App$DraftPath)
 							]),
 						_List_Nil),
@@ -14444,11 +14574,11 @@ var $author$project$Pages$App$healthCheckSection = function (model) {
 								$elm$html$Html$Attributes$classList(
 								_List_fromArray(
 									[
-										_Utils_Tuple2('busy', model.aB)
+										_Utils_Tuple2('busy', model.aC)
 									])),
 								$elm$html$Html$Attributes$type_('submit'),
 								$elm$html$Html$Attributes$disabled(
-								model.aB || ($elm$core$String$trim(model.ak) === ''))
+								model.aC || ($elm$core$String$trim(model.al) === ''))
 							]),
 						_List_fromArray(
 							[
@@ -14514,7 +14644,7 @@ var $author$project$Metrics$bucketCpu = function (samples) {
 	var size = $author$project$Metrics$bucketMinutes * 60000;
 	var add = F2(
 		function (s, acc) {
-			var _v1 = $author$project$Format$parseTime(s.eF);
+			var _v1 = $author$project$Format$parseTime(s.eH);
 			if (_v1.$ === 1) {
 				return acc;
 			} else {
@@ -14528,7 +14658,7 @@ var $author$project$Metrics$bucketCpu = function (samples) {
 					$elm$core$Dict$insert,
 					key,
 					function () {
-						var _v2 = s.df;
+						var _v2 = s.dh;
 						if (!_v2.$) {
 							var c = _v2.a;
 							return A2($elm$core$List$cons, c, vals);
@@ -14545,9 +14675,9 @@ var $author$project$Metrics$bucketCpu = function (samples) {
 			var key = _v0.a;
 			var vals = _v0.b;
 			return {
-				bP: $elm$core$List$maximum(vals),
-				ey: key,
-				eM: $author$project$Metrics$mean(vals)
+				bR: $elm$core$List$maximum(vals),
+				eA: key,
+				eO: $author$project$Metrics$mean(vals)
 			};
 		},
 		$elm$core$Dict$toList(
@@ -14575,7 +14705,7 @@ var $author$project$Metrics$peakCpu = function (samples) {
 		A2(
 			$elm$core$List$filterMap,
 			function ($) {
-				return $.df;
+				return $.dh;
 			},
 			samples));
 };
@@ -14585,7 +14715,7 @@ var $author$project$Metrics$recentCpu = F2(
 			A2(
 				$elm$core$List$filterMap,
 				function ($) {
-					return $.df;
+					return $.dh;
 				},
 				A2(
 					$elm$core$List$filter,
@@ -14594,7 +14724,7 @@ var $author$project$Metrics$recentCpu = F2(
 							A2(
 								$elm$core$Maybe$withDefault,
 								0,
-								$author$project$Format$parseTime(s.eF)),
+								$author$project$Format$parseTime(s.eH)),
 							nowMillis - ($author$project$Metrics$bucketMinutes * 60000)) > -1;
 					},
 					samples)));
@@ -14608,12 +14738,12 @@ var $author$project$Metrics$series = F2(
 					$elm$core$Maybe$map,
 					function (t) {
 						return {
-							bP: $elm$core$Maybe$Nothing,
-							ey: t,
-							eM: pick(s)
+							bR: $elm$core$Maybe$Nothing,
+							eA: t,
+							eO: pick(s)
 						};
 					},
-					$author$project$Format$parseTime(s.eF));
+					$author$project$Format$parseTime(s.eH));
 			},
 			samples);
 	});
@@ -14724,22 +14854,22 @@ var $elm$svg$Svg$Attributes$x2 = _VirtualDom_attribute('x2');
 var $elm$svg$Svg$Attributes$y1 = _VirtualDom_attribute('y1');
 var $elm$svg$Svg$Attributes$y2 = _VirtualDom_attribute('y2');
 var $author$project$Chart$sparkline = function (o) {
-	var indexed = A2($elm$core$List$indexedMap, $elm$core$Tuple$pair, o.bv);
+	var indexed = A2($elm$core$List$indexedMap, $elm$core$Tuple$pair, o.bw);
 	var peaks = A2(
 		$elm$core$List$filterMap,
 		function (_v9) {
 			var p = _v9.b;
-			return p.bP;
+			return p.bR;
 		},
 		indexed);
 	var values = A2(
 		$elm$core$List$filterMap,
 		function (_v8) {
 			var p = _v8.b;
-			return p.eM;
+			return p.eO;
 		},
 		indexed);
-	var count = $elm$core$List$length(o.bv);
+	var count = $elm$core$List$length(o.bw);
 	if ($elm$core$List$isEmpty(values)) {
 		return A2(
 			$elm$html$Html$div,
@@ -14762,14 +14892,14 @@ var $author$project$Chart$sparkline = function (o) {
 					$elm$core$Maybe$map,
 					$elm$core$Tuple$pair(i),
 					$elm$core$List$head(
-						A2($elm$core$List$drop, i, o.bv)));
+						A2($elm$core$List$drop, i, o.bw)));
 			},
-			o.cd);
+			o.cf);
 		var hit = A3(
 			$elm$json$Json$Decode$map2,
 			F2(
 				function (x, w) {
-					return ((w <= 0) || (!count)) ? o.bt($elm$core$Maybe$Nothing) : o.bt(
+					return ((w <= 0) || (!count)) ? o.bu($elm$core$Maybe$Nothing) : o.bu(
 						$elm$core$Maybe$Just(
 							A3(
 								$elm$core$Basics$clamp,
@@ -14789,7 +14919,7 @@ var $author$project$Chart$sparkline = function (o) {
 			$elm$core$List$maximum(
 				_Utils_ap(values, peaks)));
 		var top = function () {
-			var _v7 = o.ci;
+			var _v7 = o.ck;
 			if (!_v7.$) {
 				var m = _v7.a;
 				return A2($elm$core$Basics$max, m, dataMax);
@@ -14819,17 +14949,17 @@ var $author$project$Chart$sparkline = function (o) {
 		};
 		var line = coords(
 			function ($) {
-				return $.eM;
+				return $.eO;
 			});
 		var peakLine = coords(
 			function ($) {
-				return $.bP;
+				return $.bR;
 			});
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class('spark ' + o.cN)
+					$elm$html$Html$Attributes$class('spark ' + o.cP)
 				]),
 			_List_fromArray(
 				[
@@ -14854,7 +14984,7 @@ var $author$project$Chart$sparkline = function (o) {
 									$elm$svg$Svg$linearGradient,
 									_List_fromArray(
 										[
-											$elm$svg$Svg$Attributes$id('g-' + o.R),
+											$elm$svg$Svg$Attributes$id('g-' + o.S),
 											$elm$svg$Svg$Attributes$x1('0'),
 											$elm$svg$Svg$Attributes$y1('0'),
 											$elm$svg$Svg$Attributes$x2('0'),
@@ -14886,7 +15016,7 @@ var $author$project$Chart$sparkline = function (o) {
 								[
 									$elm$svg$Svg$Attributes$d(
 									$author$project$Chart$area(line)),
-									$elm$svg$Svg$Attributes$fill('url(#g-' + (o.R + ')')),
+									$elm$svg$Svg$Attributes$fill('url(#g-' + (o.S + ')')),
 									$elm$svg$Svg$Attributes$class('spark-area')
 								]),
 							_List_Nil),
@@ -14942,16 +15072,16 @@ var $author$project$Chart$sparkline = function (o) {
 						var pct = (xAt(i) / $author$project$Chart$width) * 100;
 						var shift = (pct > 70) ? '-100%' : ((pct < 30) ? '0' : '-50%');
 						var label = function () {
-							var _v4 = _Utils_Tuple2(p.eM, p.bP);
+							var _v4 = _Utils_Tuple2(p.eO, p.bR);
 							if (!_v4.a.$) {
 								if (!_v4.b.$) {
 									var v = _v4.a.a;
 									var pk = _v4.b.a;
-									return 'avg ' + (o.bp(v) + (' · peak ' + o.bp(pk)));
+									return 'avg ' + (o.bq(v) + (' · peak ' + o.bq(pk)));
 								} else {
 									var v = _v4.a.a;
 									var _v5 = _v4.b;
-									return o.bp(v);
+									return o.bq(v);
 								}
 							} else {
 								return 'no sample';
@@ -14994,8 +15124,8 @@ var $author$project$Chart$sparkline = function (o) {
 											$elm$html$Html$text(
 											A2(
 												$author$project$Format$absolute,
-												o.cV,
-												$author$project$Chart$isoOf(p.ey)))
+												o.cX,
+												$author$project$Chart$isoOf(p.eA)))
 										]))
 								]));
 					} else {
@@ -15013,7 +15143,7 @@ var $author$project$Chart$sparkline = function (o) {
 							$elm$html$Html$Events$on,
 							'pointerleave',
 							$elm$json$Json$Decode$succeed(
-								o.bt($elm$core$Maybe$Nothing)))
+								o.bu($elm$core$Maybe$Nothing)))
 						]),
 					_List_Nil)
 				]));
@@ -15074,7 +15204,7 @@ var $author$project$Resources$tile = F6(
 				]));
 	});
 var $author$project$Resources$view = function (o) {
-	var peak = $author$project$Metrics$peakCpu(o.es);
+	var peak = $author$project$Metrics$peakCpu(o.eu);
 	var pct = function (v) {
 		return $elm$core$String$fromFloat(
 			$elm$core$Basics$round(v * 10) / 10) + '%';
@@ -15082,26 +15212,26 @@ var $author$project$Resources$view = function (o) {
 	var mem = A2(
 		$author$project$Metrics$latest,
 		function ($) {
-			return $.dY;
+			return $.d_;
 		},
-		o.es);
+		o.eu);
 	var disk = A2(
 		$author$project$Metrics$latest,
 		function ($) {
-			return $.dm;
+			return $.$7;
 		},
-		o.es);
+		o.eu);
 	var cpu = A2(
 		$author$project$Metrics$recentCpu,
-		$elm$time$Time$posixToMillis(o.dg.Y),
-		o.es);
+		$elm$time$Time$posixToMillis(o.di.Z),
+		o.eu);
 	var chart = F5(
 		function (key, tone, mx, fmt, points) {
 			return $author$project$Chart$sparkline(
 				{
-					bp: fmt,
-					cd: function () {
-						var _v1 = o.cd;
+					bq: fmt,
+					cf: function () {
+						var _v1 = o.cf;
 						if (!_v1.$) {
 							var _v2 = _v1.a;
 							var k = _v2.a;
@@ -15111,18 +15241,18 @@ var $author$project$Resources$view = function (o) {
 							return $elm$core$Maybe$Nothing;
 						}
 					}(),
-					R: o.R + ('-' + key),
-					ci: mx,
-					bt: function (h) {
-						return o.bt(
+					S: o.S + ('-' + key),
+					ck: mx,
+					bu: function (h) {
+						return o.bu(
 							A2(
 								$elm$core$Maybe$map,
 								$elm$core$Tuple$pair(key),
 								h));
 					},
-					bv: points,
-					cN: tone,
-					cV: o.dg.cV
+					bw: points,
+					cP: tone,
+					cX: o.di.cX
 				});
 		});
 	return A2(
@@ -15154,7 +15284,7 @@ var $author$project$Resources$view = function (o) {
 					'signal',
 					$elm$core$Maybe$Just(100),
 					pct,
-					$author$project$Metrics$bucketCpu(o.es))),
+					$author$project$Metrics$bucketCpu(o.eu))),
 				A6(
 				$author$project$Resources$tile,
 				1,
@@ -15171,14 +15301,14 @@ var $author$project$Resources$view = function (o) {
 					A2(
 						$author$project$Metrics$series,
 						function ($) {
-							return $.dY;
+							return $.d_;
 						},
-						o.es))),
+						o.eu))),
 				A6(
 				$author$project$Resources$tile,
 				2,
 				'',
-				o.dn,
+				o.dp,
 				A2($elm$core$Maybe$map, $author$project$Format$bytes, disk),
 				'24h',
 				A5(
@@ -15190,9 +15320,9 @@ var $author$project$Resources$view = function (o) {
 					A2(
 						$author$project$Metrics$series,
 						function ($) {
-							return $.dm;
+							return $.$7;
 						},
-						o.es)))
+						o.eu)))
 			]));
 };
 var $author$project$Pages$App$overview = F3(
@@ -15201,11 +15331,11 @@ var $author$project$Pages$App$overview = F3(
 			[
 				A2(
 				$author$project$Ui$section,
-				{y: $elm$core$Maybe$Nothing, A: true, eC: 'Latest deploy'},
+				{y: $elm$core$Maybe$Nothing, A: true, eE: 'Latest deploy'},
 				_List_fromArray(
 					[
 						function () {
-						var _v0 = model.aj;
+						var _v0 = model.ak;
 						switch (_v0.$) {
 							case 0:
 								return $author$project$Ui$skeletonRows(1);
@@ -15243,7 +15373,7 @@ var $author$project$Pages$App$overview = F3(
 					])),
 				A2(
 				$author$project$Ui$section,
-				{y: $elm$core$Maybe$Nothing, A: false, eC: 'Details'},
+				{y: $elm$core$Maybe$Nothing, A: false, eE: 'Details'},
 				_List_fromArray(
 					[
 						$author$project$Ui$facts(
@@ -15270,7 +15400,7 @@ var $author$project$Pages$App$overview = F3(
 														$elm$html$Html$a,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$href(app.bX),
+																$elm$html$Html$Attributes$href(app.bZ),
 																$elm$html$Html$Attributes$target('_blank'),
 																$elm$html$Html$Attributes$rel('noopener noreferrer'),
 																$elm$html$Html$Attributes$class('break')
@@ -15278,11 +15408,11 @@ var $author$project$Pages$App$overview = F3(
 														_List_fromArray(
 															[
 																$elm$html$Html$text(
-																$author$project$Format$host(app.bX))
+																$author$project$Format$host(app.bZ))
 															]))
 													]))
 											]))),
-									$elm$core$List$isEmpty(app.dh) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
+									$elm$core$List$isEmpty(app.dj) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
 									A2(
 										$author$project$Ui$fact,
 										'Domains',
@@ -15303,7 +15433,7 @@ var $author$project$Pages$App$overview = F3(
 															$elm$html$Html$text(d)
 														]));
 											},
-											app.dh))),
+											app.dj))),
 									A2(
 									$elm$core$Maybe$map,
 									function (r) {
@@ -15326,7 +15456,7 @@ var $author$project$Pages$App$overview = F3(
 														]))
 												]));
 									},
-									app.em),
+									app.eo),
 									A2(
 									$elm$core$Maybe$map,
 									function (i) {
@@ -15347,7 +15477,7 @@ var $author$project$Pages$App$overview = F3(
 														]))
 												]));
 									},
-									app.ce),
+									app.cg),
 									A2(
 									$elm$core$Maybe$map,
 									function (p) {
@@ -15360,16 +15490,16 @@ var $author$project$Pages$App$overview = F3(
 													$elm$core$String$fromInt(p))
 												]));
 									},
-									app.ef)
+									app.eh)
 								])))
 					])),
 				A2(
 				$author$project$Ui$section,
-				{y: $elm$core$Maybe$Nothing, A: true, eC: 'Resources · 24h'},
+				{y: $elm$core$Maybe$Nothing, A: true, eE: 'Resources · 24h'},
 				_List_fromArray(
 					[
 						function () {
-						var _v2 = model.aP;
+						var _v2 = model.aQ;
 						if (_v2.$ === 2) {
 							var e = _v2.a;
 							return A2(
@@ -15385,15 +15515,15 @@ var $author$project$Pages$App$overview = F3(
 						} else {
 							return $author$project$Resources$view(
 								{
-									dg: ctx,
-									dn: 'Data',
-									cd: model.cd,
-									R: 'app',
-									bt: $author$project$Pages$App$Hover,
-									es: A2(
+									di: ctx,
+									dp: 'Data',
+									cf: model.cf,
+									S: 'app',
+									bu: $author$project$Pages$App$Hover,
+									eu: A2(
 										$elm$core$Maybe$withDefault,
 										_List_Nil,
-										$author$project$Page$toMaybe(model.aP))
+										$author$project$Page$toMaybe(model.aQ))
 								});
 						}
 					}()
@@ -15412,7 +15542,7 @@ var $author$project$Pages$App$tabBar = function (model) {
 					$elm$core$List$filter,
 					function (_v4) {
 						var t = _v4.b;
-						return _Utils_eq(t, model.J);
+						return _Utils_eq(t, model.K);
 					},
 					A2(
 						$elm$core$List$indexedMap,
@@ -15423,11 +15553,11 @@ var $author$project$Pages$App$tabBar = function (model) {
 							}),
 						$author$project$Route$tabs)))));
 	var deploying = function () {
-		var _v1 = model.aj;
+		var _v1 = model.ak;
 		if ((_v1.$ === 1) && _v1.a.b) {
 			var _v2 = _v1.a;
 			var d = _v2.a;
-			return d.bz === 'in_progress';
+			return d.bB === 'in_progress';
 		} else {
 			return false;
 		}
@@ -15470,19 +15600,19 @@ var $author$project$Pages$App$tabBar = function (model) {
 						_List_fromArray(
 							[
 								$elm$html$Html$Attributes$href(
-								A2($author$project$Route$appTabHref, model.ck, tab)),
+								A2($author$project$Route$appTabHref, model.cm, tab)),
 								$elm$html$Html$Attributes$classList(
 								_List_fromArray(
 									[
 										_Utils_Tuple2(
 										'on',
-										_Utils_eq(tab, model.J))
+										_Utils_eq(tab, model.K))
 									])),
 								A2($elm$html$Html$Attributes$attribute, 'role', 'tab'),
 								A2(
 								$elm$html$Html$Attributes$attribute,
 								'aria-selected',
-								_Utils_eq(tab, model.J) ? 'true' : 'false')
+								_Utils_eq(tab, model.K) ? 'true' : 'false')
 							]),
 						_List_fromArray(
 							[
@@ -15599,13 +15729,13 @@ var $author$project$Logs$view = function (model) {
 			_List_fromArray(
 				['target', 'clientHeight']),
 			$elm$json$Json$Decode$float));
-	var filtered = $elm$core$String$trim(model.aK) !== '';
+	var filtered = $elm$core$String$trim(model.aL) !== '';
 	var hidden = filtered ? ($elm$core$List$length(
 		$elm$core$String$lines(
 			A2(
 				$elm$core$Maybe$withDefault,
 				'',
-				$author$project$Page$toMaybe(model.dX)))) - $elm$core$List$length(
+				$author$project$Page$toMaybe(model.dZ)))) - $elm$core$List$length(
 		$elm$core$String$lines(text_))) : 0;
 	return A2(
 		$elm$html$Html$div,
@@ -15639,7 +15769,7 @@ var $author$project$Logs$view = function (model) {
 										$elm$html$Html$Attributes$type_('search'),
 										$elm$html$Html$Attributes$placeholder('Filter lines'),
 										A2($elm$html$Html$Attributes$attribute, 'aria-label', 'Filter log lines'),
-										$elm$html$Html$Attributes$value(model.aK),
+										$elm$html$Html$Attributes$value(model.aL),
 										$elm$html$Html$Events$onInput($author$project$Logs$SetFilter)
 									]),
 								_List_Nil)
@@ -15654,10 +15784,10 @@ var $author$project$Logs$view = function (model) {
 							[
 								A4(
 								tool,
-								model.H ? 'Resume' : 'Pause',
+								model.I ? 'Resume' : 'Pause',
 								$author$project$Logs$TogglePause,
-								model.H ? $author$project$Icon$play : $author$project$Icon$pause,
-								model.H),
+								model.I ? $author$project$Icon$play : $author$project$Icon$pause,
+								model.I),
 								A2(
 								$elm$html$Html$select,
 								_List_fromArray(
@@ -15676,7 +15806,7 @@ var $author$project$Logs$view = function (model) {
 													$elm$html$Html$Attributes$value(
 													$elm$core$String$fromInt(n)),
 													$elm$html$Html$Attributes$selected(
-													_Utils_eq(n, model.aO))
+													_Utils_eq(n, model.aP))
 												]),
 											_List_fromArray(
 												[
@@ -15712,7 +15842,7 @@ var $author$project$Logs$view = function (model) {
 												$elm$html$Html$Attributes$classList(
 												_List_fromArray(
 													[
-														_Utils_Tuple2('spin', model.P)
+														_Utils_Tuple2('spin', model.Q)
 													]))
 											]),
 										_List_fromArray(
@@ -15720,7 +15850,7 @@ var $author$project$Logs$view = function (model) {
 												A2($author$project$Icon$viewSized, 16, $author$project$Icon$restart)
 											]))
 									])),
-								A4(tool, 'Wrap lines', $author$project$Logs$ToggleWrap, $author$project$Icon$wrap, model.a0),
+								A4(tool, 'Wrap lines', $author$project$Logs$ToggleWrap, $author$project$Icon$wrap, model.a1),
 								A4(tool, 'Copy logs', $author$project$Logs$CopyAll, $author$project$Icon$copy, false),
 								A4(tool, 'Download logs', $author$project$Logs$Download, $author$project$Icon$download, false)
 							]))
@@ -15739,11 +15869,11 @@ var $author$project$Logs$view = function (model) {
 							[
 								$elm$html$Html$Attributes$class('dot'),
 								$elm$html$Html$Attributes$class(
-								model.H ? 'idle' : 'good live')
+								model.I ? 'idle' : 'good live')
 							]),
 						_List_Nil),
 						$elm$html$Html$text(
-						model.H ? 'paused' : 'live'),
+						model.I ? 'paused' : 'live'),
 						A2(
 						$author$project$Ui$viewIf,
 						filtered,
@@ -15751,7 +15881,7 @@ var $author$project$Logs$view = function (model) {
 							' · ' + ($elm$core$String$fromInt(hidden) + ' lines hidden')))
 					])),
 				function () {
-				var _v0 = model.dX;
+				var _v0 = model.dZ;
 				if (_v0.$ === 2) {
 					var e = _v0.a;
 					return A2(
@@ -15790,7 +15920,7 @@ var $author$project$Logs$view = function (model) {
 								$elm$html$Html$Attributes$classList(
 								_List_fromArray(
 									[
-										_Utils_Tuple2('nowrap', !model.a0)
+										_Utils_Tuple2('nowrap', !model.a1)
 									])),
 								A2($elm$html$Html$Events$on, 'scroll', scrollDecoder)
 							]),
@@ -15798,7 +15928,7 @@ var $author$project$Logs$view = function (model) {
 							[
 								$elm$html$Html$text(
 								function () {
-									var _v1 = model.dX;
+									var _v1 = model.dZ;
 									if (!_v1.$) {
 										return 'loading…';
 									} else {
@@ -15808,7 +15938,7 @@ var $author$project$Logs$view = function (model) {
 							])),
 						A2(
 						$author$project$Ui$viewIf,
-						!model.aQ,
+						!model.aR,
 						A2(
 							$elm$html$Html$button,
 							_List_fromArray(
@@ -15829,7 +15959,7 @@ var $author$project$Pages$App$view = F2(
 	function (ctx, model) {
 		var backLink = $elm$core$Maybe$Just(
 			_Utils_Tuple2('/', 'Apps'));
-		var _v0 = model.ae;
+		var _v0 = model.af;
 		switch (_v0.$) {
 			case 0:
 				return A2(
@@ -15842,12 +15972,12 @@ var $author$project$Pages$App$view = F2(
 						[
 							$author$project$Ui$pageHead(
 							{
-								cW: _List_Nil,
-								c3: backLink,
-								dZ: _List_Nil,
-								eC: _List_fromArray(
+								cY: _List_Nil,
+								c5: backLink,
+								d$: _List_Nil,
+								eE: _List_fromArray(
 									[
-										$elm$html$Html$text(model.ck)
+										$elm$html$Html$text(model.cm)
 									])
 							}),
 							$author$project$Ui$skeleton('48px'),
@@ -15865,17 +15995,17 @@ var $author$project$Pages$App$view = F2(
 						[
 							$author$project$Ui$pageHead(
 							{
-								cW: _List_Nil,
-								c3: backLink,
-								dZ: _List_Nil,
-								eC: _List_fromArray(
+								cY: _List_Nil,
+								c5: backLink,
+								d$: _List_Nil,
+								eE: _List_fromArray(
 									[
-										$elm$html$Html$text(model.ck)
+										$elm$html$Html$text(model.cm)
 									])
 							}),
 							A3(
 							$author$project$Ui$errorNote,
-							'app “' + (model.ck + '”'),
+							'app “' + (model.cm + '”'),
 							e,
 							$elm$core$Maybe$Just($author$project$Pages$App$Retry))
 						]));
@@ -15891,30 +16021,30 @@ var $author$project$Pages$App$view = F2(
 						[
 							$author$project$Ui$pageHead(
 							{
-								cW: _List_Nil,
-								c3: backLink,
-								dZ: _List_fromArray(
+								cY: _List_Nil,
+								c5: backLink,
+								d$: _List_fromArray(
 									[
-										$author$project$Ui$statusChip(app.cF),
+										$author$project$Ui$statusChip(app.cH),
 										A2(
 										$elm$html$Html$a,
 										_List_fromArray(
 											[
 												$elm$html$Html$Attributes$class('meta-link'),
-												$elm$html$Html$Attributes$href(app.bX),
+												$elm$html$Html$Attributes$href(app.bZ),
 												$elm$html$Html$Attributes$target('_blank'),
 												$elm$html$Html$Attributes$rel('noopener noreferrer')
 											]),
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$author$project$Format$host(app.bX)),
+												$author$project$Format$host(app.bZ)),
 												A2($author$project$Icon$viewSized, 13, $author$project$Icon$external)
 											]))
 									]),
-								eC: _List_fromArray(
+								eE: _List_fromArray(
 									[
-										$elm$html$Html$text(app.ck)
+										$elm$html$Html$text(app.cm)
 									])
 							}),
 							A2($author$project$Pages$App$actionBar, model, app),
@@ -15927,7 +16057,7 @@ var $author$project$Pages$App$view = F2(
 									A2($elm$html$Html$Attributes$attribute, 'role', 'tabpanel')
 								]),
 							function () {
-								var _v1 = model.J;
+								var _v1 = model.K;
 								switch (_v1) {
 									case 0:
 										return A3($author$project$Pages$App$overview, ctx, model, app);
@@ -15940,7 +16070,7 @@ var $author$project$Pages$App$view = F2(
 										return _List_fromArray(
 											[
 												function () {
-												var _v2 = model.S;
+												var _v2 = model.T;
 												if (!_v2.$) {
 													var l = _v2.a;
 													return A2(
@@ -15981,12 +16111,12 @@ var $elm$core$Set$fromList = function (list) {
 var $elm$core$List$sortBy = _List_sortBy;
 var $author$project$Pages$Backups$catalogSection = F2(
 	function (ctx, model) {
-		var _v0 = model.aF;
+		var _v0 = model.aG;
 		switch (_v0.$) {
 			case 0:
 				return A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: true, eC: 'Catalog'},
+					{y: $elm$core$Maybe$Nothing, A: true, eE: 'Catalog'},
 					_List_fromArray(
 						[
 							$author$project$Ui$skeletonRows(4)
@@ -15995,7 +16125,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 				var e = _v0.a;
 				return A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: false, eC: 'Catalog'},
+					{y: $elm$core$Maybe$Nothing, A: false, eE: 'Catalog'},
 					_List_fromArray(
 						[
 							A3(
@@ -16008,7 +16138,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 				if (!_v0.a.b) {
 					return A2(
 						$author$project$Ui$section,
-						{y: $elm$core$Maybe$Nothing, A: false, eC: 'Catalog'},
+						{y: $elm$core$Maybe$Nothing, A: false, eE: 'Catalog'},
 						_List_fromArray(
 							[
 								$author$project$Ui$empty('No backups recorded yet. The catalog fills in as backups run.')
@@ -16021,19 +16151,19 @@ var $author$project$Pages$Backups$catalogSection = F2(
 							return -A2(
 								$elm$core$Maybe$withDefault,
 								0,
-								$author$project$Format$parseTime(b.bF));
+								$author$project$Format$parseTime(b.bH));
 						},
 						A2(
 							$elm$core$List$filter,
 							function (b) {
-								return (model.ae === 'all') || _Utils_eq(b.c_, model.ae);
+								return (model.af === 'all') || _Utils_eq(b.c0, model.af);
 							},
 							all));
 					var total = $elm$core$List$sum(
 						A2(
 							$elm$core$List$map,
 							function ($) {
-								return $.cD;
+								return $.cF;
 							},
 							rows));
 					var names = $elm$core$Set$toList(
@@ -16041,7 +16171,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 							A2(
 								$elm$core$List$map,
 								function ($) {
-									return $.c_;
+									return $.c0;
 								},
 								all)));
 					return A2(
@@ -16063,7 +16193,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 											_List_fromArray(
 												[
 													$elm$html$Html$Attributes$value('all'),
-													$elm$html$Html$Attributes$selected(model.ae === 'all')
+													$elm$html$Html$Attributes$selected(model.af === 'all')
 												]),
 											_List_fromArray(
 												[
@@ -16078,7 +16208,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 														[
 															$elm$html$Html$Attributes$value(n),
 															$elm$html$Html$Attributes$selected(
-															_Utils_eq(model.ae, n))
+															_Utils_eq(model.af, n))
 														]),
 													_List_fromArray(
 														[
@@ -16087,7 +16217,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 											},
 											names)))),
 							A: true,
-							eC: A3(
+							eE: A3(
 								$author$project$Format$plural,
 								$elm$core$List$length(rows),
 								'file',
@@ -16120,22 +16250,22 @@ var $author$project$Pages$Backups$catalogSection = F2(
 															[
 																$elm$html$Html$Attributes$class('strong catalog-app'),
 																$elm$html$Html$Attributes$href(
-																A2($author$project$Route$appTabHref, b.c_, 3))
+																A2($author$project$Route$appTabHref, b.c0, 3))
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text(b.c_)
+																$elm$html$Html$text(b.c0)
 															])),
 														A2(
 														$elm$html$Html$span,
 														_List_fromArray(
 															[
 																$elm$html$Html$Attributes$class('mono ellipsis catalog-key'),
-																$elm$html$Html$Attributes$title(b.bK)
+																$elm$html$Html$Attributes$title(b.bM)
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text(b.bK)
+																$elm$html$Html$text(b.bM)
 															])),
 														A2(
 														$elm$html$Html$span,
@@ -16146,7 +16276,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 														_List_fromArray(
 															[
 																$elm$html$Html$text(
-																$author$project$Format$bytes(b.cD))
+																$author$project$Format$bytes(b.cF))
 															])),
 														A2(
 														$elm$html$Html$span,
@@ -16156,7 +16286,7 @@ var $author$project$Pages$Backups$catalogSection = F2(
 															]),
 														_List_fromArray(
 															[
-																A2($author$project$Ui$time, ctx, b.bF)
+																A2($author$project$Ui$time, ctx, b.bH)
 															]))
 													]));
 										}),
@@ -16170,21 +16300,21 @@ var $author$project$Pages$Backups$statusCard = F2(
 		var report = A2(
 			$elm$core$Maybe$andThen,
 			function ($) {
-				return $.dS;
+				return $.dU;
 			},
-			$author$project$Page$toMaybe(model.bz));
+			$author$project$Page$toMaybe(model.bB));
 		var failed = A2(
 			$elm$core$Maybe$withDefault,
 			_List_Nil,
 			A2(
 				$elm$core$Maybe$map,
 				function ($) {
-					return $.dA;
+					return $.dC;
 				},
 				report));
 		return A2(
 			$author$project$Ui$section,
-			{y: $elm$core$Maybe$Nothing, A: false, eC: 'Status'},
+			{y: $elm$core$Maybe$Nothing, A: false, eE: 'Status'},
 			_List_fromArray(
 				[
 					A2(
@@ -16224,13 +16354,13 @@ var $author$project$Pages$Backups$statusCard = F2(
 												'—',
 												A2(
 													$elm$core$Maybe$map,
-													$author$project$Format$day(ctx.Y),
+													$author$project$Format$day(ctx.Z),
 													A2(
 														$elm$core$Maybe$andThen,
 														function ($) {
-															return $.dM;
+															return $.dO;
 														},
-														$author$project$Page$toMaybe(model.bz)))))
+														$author$project$Page$toMaybe(model.bB)))))
 										]))
 								])),
 							A2(
@@ -16266,7 +16396,7 @@ var $author$project$Pages$Backups$statusCard = F2(
 														[
 															$author$project$Ui$statusDot(
 															$elm$core$List$isEmpty(failed) ? 'succeeded' : 'failed'),
-															A2($author$project$Ui$time, ctx, r.eh)
+															A2($author$project$Ui$time, ctx, r.ej)
 														])),
 													A2(
 													$elm$html$Html$p,
@@ -16278,7 +16408,7 @@ var $author$project$Pages$Backups$statusCard = F2(
 														[
 															$elm$html$Html$text(
 															$elm$core$String$fromInt(
-																$elm$core$List$length(r.ex)) + ' ok'),
+																$elm$core$List$length(r.ez)) + ' ok'),
 															A2(
 															$author$project$Ui$viewIf,
 															!$elm$core$List$isEmpty(failed),
@@ -16373,25 +16503,25 @@ var $author$project$Pages$Backups$view = F2(
 				[
 					$author$project$Ui$pageHead(
 					{
-						cW: _List_fromArray(
+						cY: _List_fromArray(
 							[
 								A3(
 								$author$project$Ui$btn,
 								'primary',
-								{m: false, v: model.aR, Z: $author$project$Pages$Backups$Run},
+								{m: false, v: model.aS, _: $author$project$Pages$Backups$Run},
 								_List_fromArray(
 									[
 										A2($author$project$Icon$viewSized, 16, $author$project$Icon$backups),
 										$elm$html$Html$text(
-										model.aR ? 'Running…' : 'Run backup now')
+										model.aS ? 'Running…' : 'Run backup now')
 									]))
 							]),
-						c3: $elm$core$Maybe$Nothing,
-						dZ: _List_fromArray(
+						c5: $elm$core$Maybe$Nothing,
+						d$: _List_fromArray(
 							[
 								$elm$html$Html$text('Daily snapshots of every app\'s /data to S3, kept for 14 days.')
 							]),
-						eC: _List_fromArray(
+						eE: _List_fromArray(
 							[
 								$elm$html$Html$text('Backups')
 							])
@@ -16440,8 +16570,8 @@ var $author$project$Ui$iconLink = F3(
 	});
 var $author$project$Pages$Dashboard$appRow = F4(
 	function (ctx, model, i, app) {
-		var running = app.cF === 'running';
-		var busy = A2($elm$core$Set$member, app.ck, model.m);
+		var running = app.cH === 'running';
+		var busy = A2($elm$core$Set$member, app.cm, model.m);
 		return A2(
 			$elm$html$Html$li,
 			_List_fromArray(
@@ -16462,11 +16592,11 @@ var $author$project$Pages$Dashboard$appRow = F4(
 						[
 							$elm$html$Html$Attributes$class('row-main'),
 							$elm$html$Html$Attributes$href(
-							$author$project$Pages$Dashboard$appHref(app.ck))
+							$author$project$Pages$Dashboard$appHref(app.cm))
 						]),
 					_List_fromArray(
 						[
-							$author$project$Ui$statusDot(app.cF),
+							$author$project$Ui$statusDot(app.cH),
 							A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -16491,7 +16621,7 @@ var $author$project$Pages$Dashboard$appRow = F4(
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(app.ck)
+													$elm$html$Html$text(app.cm)
 												])),
 											A2(
 											$author$project$Ui$viewIf,
@@ -16501,11 +16631,11 @@ var $author$project$Pages$Dashboard$appRow = F4(
 												_List_fromArray(
 													[
 														$elm$html$Html$Attributes$class(
-														'state-word ' + $author$project$Ui$statusTone(app.cF))
+														'state-word ' + $author$project$Ui$statusTone(app.cH))
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text(app.cF)
+														$elm$html$Html$text(app.cH)
 													])))
 										])),
 									A2(
@@ -16525,11 +16655,11 @@ var $author$project$Pages$Dashboard$appRow = F4(
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													$author$project$Format$host(app.bX)),
+													$author$project$Format$host(app.bZ)),
 													$elm$html$Html$text(' · ')
 												])),
 											function () {
-											var _v0 = app.dP;
+											var _v0 = app.dR;
 											if (!_v0.$) {
 												var status = _v0.a;
 												return A2(
@@ -16550,7 +16680,7 @@ var $author$project$Pages$Dashboard$appRow = F4(
 																	A3($elm$core$String$replace, '_', ' ', status) + ' ')
 																])),
 															function () {
-															var _v1 = app.dO;
+															var _v1 = app.dQ;
 															if (!_v1.$) {
 																var sha = _v1.a;
 																return A2(
@@ -16569,7 +16699,7 @@ var $author$project$Pages$Dashboard$appRow = F4(
 															}
 														}(),
 															function () {
-															var _v2 = app.dN;
+															var _v2 = app.dP;
 															if (!_v2.$) {
 																var t = _v2.a;
 																return A2($author$project$Ui$time, ctx, t);
@@ -16595,26 +16725,26 @@ var $author$project$Pages$Dashboard$appRow = F4(
 						[
 							running ? $author$project$Ui$confirm(
 							{
-								bk: $elm$core$Maybe$Nothing,
-								bl: $author$project$Pages$Dashboard$Arm,
+								bl: $elm$core$Maybe$Nothing,
+								bm: $author$project$Pages$Dashboard$Arm,
 								g: model.g,
-								bn: 'Stop ' + (app.ck + '?'),
+								bo: 'Stop ' + (app.cm + '?'),
 								v: busy,
-								bK: 'stop:' + app.ck,
-								bq: 'ghost sm',
-								ap: _List_fromArray(
+								bM: 'stop:' + app.cm,
+								br: 'ghost sm',
+								aq: _List_fromArray(
 									[
 										A2($author$project$Icon$viewSized, 14, $author$project$Icon$stop),
 										$elm$html$Html$text('Stop')
 									]),
-								bs: A2($author$project$Pages$Dashboard$Do, 1, app.ck)
+								bt: A2($author$project$Pages$Dashboard$Do, 1, app.cm)
 							}) : A3(
 							$author$project$Ui$btn,
 							'ghost sm',
 							{
 								m: false,
 								v: busy,
-								Z: A2($author$project$Pages$Dashboard$Do, 0, app.ck)
+								_: A2($author$project$Pages$Dashboard$Do, 0, app.cm)
 							},
 							_List_fromArray(
 								[
@@ -16627,7 +16757,7 @@ var $author$project$Pages$Dashboard$appRow = F4(
 							{
 								m: false,
 								v: busy,
-								Z: A2($author$project$Pages$Dashboard$Do, 2, app.ck)
+								_: A2($author$project$Pages$Dashboard$Do, 2, app.cm)
 							},
 							_List_fromArray(
 								[
@@ -16650,19 +16780,19 @@ var $author$project$Pages$Dashboard$appRow = F4(
 						])),
 					A3(
 					$author$project$Ui$iconLink,
-					'Open ' + $author$project$Format$host(app.bX),
-					app.bX,
+					'Open ' + $author$project$Format$host(app.bZ),
+					app.bZ,
 					$author$project$Icon$external)
 				]));
 	});
 var $author$project$Pages$Dashboard$appsSection = F2(
 	function (ctx, model) {
-		var _v0 = model.N;
+		var _v0 = model.O;
 		switch (_v0.$) {
 			case 0:
 				return A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: true, eC: 'Apps'},
+					{y: $elm$core$Maybe$Nothing, A: true, eE: 'Apps'},
 					_List_fromArray(
 						[
 							$author$project$Ui$skeletonRows(3)
@@ -16671,7 +16801,7 @@ var $author$project$Pages$Dashboard$appsSection = F2(
 				var e = _v0.a;
 				return A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: false, eC: 'Apps'},
+					{y: $elm$core$Maybe$Nothing, A: false, eE: 'Apps'},
 					_List_fromArray(
 						[
 							A3(
@@ -16684,7 +16814,7 @@ var $author$project$Pages$Dashboard$appsSection = F2(
 				if (!_v0.a.b) {
 					return A2(
 						$author$project$Ui$section,
-						{y: $elm$core$Maybe$Nothing, A: false, eC: 'Getting started'},
+						{y: $elm$core$Maybe$Nothing, A: false, eE: 'Getting started'},
 						_List_fromArray(
 							[
 								A2(
@@ -16719,14 +16849,14 @@ var $author$project$Pages$Dashboard$appsSection = F2(
 				} else {
 					var apps = _v0.a;
 					var needle = $elm$core$String$toLower(
-						$elm$core$String$trim(model.aK));
+						$elm$core$String$trim(model.aL));
 					var visible = (needle === '') ? apps : A2(
 						$elm$core$List$filter,
 						function (a) {
 							return A2(
 								$elm$core$String$contains,
 								needle,
-								$elm$core$String$toLower(a.ck)) || A2($elm$core$String$contains, needle, a.cF);
+								$elm$core$String$toLower(a.cm)) || A2($elm$core$String$contains, needle, a.cH);
 						},
 						apps);
 					return A2(
@@ -16749,13 +16879,13 @@ var $author$project$Pages$Dashboard$appsSection = F2(
 													$elm$html$Html$Attributes$type_('search'),
 													$elm$html$Html$Attributes$placeholder('Filter'),
 													A2($elm$html$Html$Attributes$attribute, 'aria-label', 'Filter apps'),
-													$elm$html$Html$Attributes$value(model.aK),
+													$elm$html$Html$Attributes$value(model.aL),
 													$elm$html$Html$Events$onInput($author$project$Pages$Dashboard$Filter)
 												]),
 											_List_Nil)
 										]))) : $elm$core$Maybe$Nothing,
 							A: true,
-							eC: A3(
+							eE: A3(
 								$author$project$Format$plural,
 								$elm$core$List$length(apps),
 								'app',
@@ -16763,7 +16893,7 @@ var $author$project$Pages$Dashboard$appsSection = F2(
 						},
 						_List_fromArray(
 							[
-								$elm$core$List$isEmpty(visible) ? $author$project$Ui$empty('No apps match “' + (model.aK + '”.')) : A2(
+								$elm$core$List$isEmpty(visible) ? $author$project$Ui$empty('No apps match “' + (model.aL + '”.')) : A2(
 								$elm$html$Html$ul,
 								_List_fromArray(
 									[
@@ -16796,10 +16926,10 @@ var $elm$core$List$intersperse = F2(
 		}
 	});
 var $author$project$Pages$Dashboard$isDown = function (a) {
-	return (a.cF === 'failed') || (a.cF === 'crashed');
+	return (a.cH === 'failed') || (a.cH === 'crashed');
 };
 var $author$project$Pages$Dashboard$downBanner = function (model) {
-	var _v0 = model.N;
+	var _v0 = model.O;
 	if (_v0.$ === 1) {
 		var apps = _v0.a;
 		var _v1 = A2($elm$core$List$filter, $author$project$Pages$Dashboard$isDown, apps);
@@ -16832,12 +16962,12 @@ var $author$project$Pages$Dashboard$downBanner = function (model) {
 											_List_fromArray(
 												[
 													$elm$html$Html$Attributes$href(
-													$author$project$Pages$Dashboard$appHref(a.ck)),
+													$author$project$Pages$Dashboard$appHref(a.cm)),
 													$elm$html$Html$Attributes$class('strong')
 												]),
 											_List_fromArray(
 												[
-													$elm$html$Html$text(a.ck)
+													$elm$html$Html$text(a.cm)
 												]));
 									},
 									down)),
@@ -16938,7 +17068,7 @@ var $author$project$Beacon$view = function (tone) {
 var $author$project$Pages$Dashboard$hero = F2(
 	function (_v0, model) {
 		var _v1 = function () {
-			var _v2 = model.N;
+			var _v2 = model.O;
 			switch (_v2.$) {
 				case 1:
 					var apps = _v2.a;
@@ -16946,7 +17076,7 @@ var $author$project$Pages$Dashboard$hero = F2(
 						A2(
 							$elm$core$List$filter,
 							function (a) {
-								return a.cF === 'running';
+								return a.cH === 'running';
 							},
 							apps));
 					var down = $elm$core$List$length(
@@ -17162,34 +17292,34 @@ var $author$project$Pages$Dashboard$pulse = F2(
 			_List_fromArray(
 				[
 					function () {
-					var _v0 = model.a9;
+					var _v0 = model.ba;
 					if (_v0.$ === 1) {
 						var h = _v0.a;
-						var overall = (h.cK.dz > 0) ? 2 : ((h.cK.eQ > 0) ? 1 : ((h.cK.eH > 0) ? 3 : 0));
+						var overall = (h.cM.dB > 0) ? 2 : ((h.cM.eS > 0) ? 1 : ((h.cM.eJ > 0) ? 3 : 0));
 						var attention = A2(
 							$elm$core$List$filter,
 							function (c) {
-								return (c.bz === 2) || (c.bz === 1);
+								return (c.bB === 2) || (c.bB === 1);
 							},
-							h.db);
+							h.dd);
 						return A6(
 							$author$project$Pages$Dashboard$tile,
 							0,
 							'/health',
 							A2($author$project$Ui$statusIcon, 22, overall),
 							'Health',
-							$elm$core$List$isEmpty(attention) ? ($elm$core$String$fromInt(h.cK.d9) + (' of ' + ($elm$core$String$fromInt(h.cK.d9 + h.cK.eH) + ' checks pass'))) : (A3(
+							$elm$core$List$isEmpty(attention) ? ($elm$core$String$fromInt(h.cM.eb) + (' of ' + ($elm$core$String$fromInt(h.cM.eb + h.cM.eJ) + ' checks pass'))) : (A3(
 								$author$project$Format$plural,
 								$elm$core$List$length(attention),
 								'thing needs',
 								'things need') + ' attention'),
-							$elm$core$List$isEmpty(attention) ? ((h.cK.eH > 0) ? ($elm$core$String$fromInt(h.cK.eH) + ' not checked yet') : 'Firewall, access, updates') : A2(
+							$elm$core$List$isEmpty(attention) ? ((h.cM.eJ > 0) ? ($elm$core$String$fromInt(h.cM.eJ) + ' not checked yet') : 'Firewall, access, updates') : A2(
 								$elm$core$String$join,
 								' · ',
 								A2(
 									$elm$core$List$map,
 									function ($) {
-										return $.eC;
+										return $.eE;
 									},
 									A2($elm$core$List$take, 2, attention))));
 					} else {
@@ -17204,30 +17334,30 @@ var $author$project$Pages$Dashboard$pulse = F2(
 					}
 				}(),
 					function () {
-					var _v1 = model.bz;
+					var _v1 = model.bB;
 					if (_v1.$ === 1) {
 						var s = _v1.a;
 						var staleDays = A2(
 							$elm$core$Maybe$map,
 							function (t) {
-								return (($elm$time$Time$posixToMillis(ctx.Y) - t) / 86400000) | 0;
+								return (($elm$time$Time$posixToMillis(ctx.Z) - t) / 86400000) | 0;
 							},
 							A2(
 								$elm$core$Maybe$andThen,
 								function (d) {
 									return $author$project$Format$parseTime(d + 'T00:00:00Z');
 								},
-								s.dM));
+								s.dO));
 						var failed = A2(
 							$elm$core$Maybe$withDefault,
 							_List_Nil,
 							A2(
 								$elm$core$Maybe$map,
 								function ($) {
-									return $.dA;
+									return $.dC;
 								},
-								s.dS));
-						var _v2 = s.dS;
+								s.dU));
+						var _v2 = s.dU;
 						if (!_v2.$) {
 							var r = _v2.a;
 							return A6(
@@ -17241,12 +17371,12 @@ var $author$project$Pages$Dashboard$pulse = F2(
 								'Backups',
 								$elm$core$List$isEmpty(failed) ? (A3(
 									$author$project$Format$plural,
-									$elm$core$List$length(r.ex),
+									$elm$core$List$length(r.ez),
 									'app',
 									'apps') + ' backed up') : ($elm$core$String$fromInt(
 									$elm$core$List$length(failed)) + ' failed'),
 								_Utils_ap(
-									A2($author$project$Format$relative, ctx.Y, r.eh),
+									A2($author$project$Format$relative, ctx.Z, r.ej),
 									function () {
 										if (!staleDays.$) {
 											var d = staleDays.a;
@@ -17294,11 +17424,11 @@ var $author$project$Pages$Dashboard$view = F2(
 					A2($author$project$Pages$Dashboard$appsSection, ctx, model),
 					A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: true, eC: 'Server · 24h'},
+					{y: $elm$core$Maybe$Nothing, A: true, eE: 'Server · 24h'},
 					_List_fromArray(
 						[
 							function () {
-							var _v0 = model.aP;
+							var _v0 = model.aQ;
 							if (_v0.$ === 2) {
 								var e = _v0.a;
 								return A2(
@@ -17314,15 +17444,15 @@ var $author$project$Pages$Dashboard$view = F2(
 							} else {
 								return $author$project$Resources$view(
 									{
-										dg: ctx,
-										dn: 'Disk',
-										cd: model.cd,
-										R: 'server',
-										bt: $author$project$Pages$Dashboard$Hover,
-										es: A2(
+										di: ctx,
+										dp: 'Disk',
+										cf: model.cf,
+										S: 'server',
+										bu: $author$project$Pages$Dashboard$Hover,
+										eu: A2(
 											$elm$core$Maybe$withDefault,
 											_List_Nil,
-											$author$project$Page$toMaybe(model.aP))
+											$author$project$Page$toMaybe(model.aQ))
 									});
 							}
 						}()
@@ -17375,14 +17505,14 @@ var $author$project$Pages$Deploy$view = F2(
 	function (ctx, model) {
 		var back = $elm$core$Maybe$Just(
 			_Utils_Tuple2(
-				A2($author$project$Route$appTabHref, model.ck, 1),
-				model.ck));
+				A2($author$project$Route$appTabHref, model.cm, 1),
+				model.cm));
 		var head = F2(
 			function (title, meta) {
 				return $author$project$Ui$pageHead(
-					{cW: _List_Nil, c3: back, dZ: meta, eC: title});
+					{cY: _List_Nil, c5: back, d$: meta, eE: title});
 			});
-		var _v0 = model.aj;
+		var _v0 = model.ak;
 		switch (_v0.$) {
 			case 0:
 				return A2(
@@ -17470,22 +17600,22 @@ var $author$project$Pages$Deploy$view = F2(
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												A2($elm$core$String$left, 8, d.R))
+												A2($elm$core$String$left, 8, d.S))
 											]))
 									]),
 								_List_fromArray(
 									[
-										$author$project$Ui$statusChip(d.bz),
+										$author$project$Ui$statusChip(d.bB),
 										A2(
 										$elm$html$Html$span,
 										_List_Nil,
 										_List_fromArray(
 											[
-												A2($author$project$Ui$time, ctx, d.bF),
+												A2($author$project$Ui$time, ctx, d.bH),
 												function () {
 												var _v2 = _Utils_Tuple2(
-													d.bz !== 'in_progress',
-													A2($author$project$Format$duration, d.bF, d.eJ));
+													d.bB !== 'in_progress',
+													A2($author$project$Format$duration, d.bH, d.eL));
 												if (_v2.a && (!_v2.b.$)) {
 													var took = _v2.b.a;
 													return $elm$html$Html$text(' · took ' + took);
@@ -17496,7 +17626,7 @@ var $author$project$Pages$Deploy$view = F2(
 											]))
 									])),
 								function () {
-								var _v3 = d.b6;
+								var _v3 = d.b8;
 								if (!_v3.$) {
 									var err = _v3.a;
 									return A2(
@@ -17540,7 +17670,7 @@ var $author$project$Pages$Deploy$view = F2(
 							}(),
 								A2(
 								$author$project$Ui$section,
-								{y: $elm$core$Maybe$Nothing, A: false, eC: 'Details'},
+								{y: $elm$core$Maybe$Nothing, A: false, eE: 'Details'},
 								_List_fromArray(
 									[
 										$author$project$Ui$facts(
@@ -17566,7 +17696,7 @@ var $author$project$Pages$Deploy$view = F2(
 																	_List_fromArray(
 																		[
 																			function () {
-																			var _v4 = model.em;
+																			var _v4 = model.eo;
 																			if (!_v4.$) {
 																				var repo = _v4.a;
 																				return A2(
@@ -17602,7 +17732,7 @@ var $author$project$Pages$Deploy$view = F2(
 																		]))
 																]));
 													},
-													d.dC),
+													d.dE),
 													$elm$core$Maybe$Just(
 													A2(
 														$author$project$Ui$fact,
@@ -17625,12 +17755,12 @@ var $author$project$Pages$Deploy$view = F2(
 																			]),
 																		_List_fromArray(
 																			[
-																				$elm$html$Html$text(d.ce)
+																				$elm$html$Html$text(d.cg)
 																			])),
 																		A2(
 																		$author$project$Ui$copyButton,
 																		'image',
-																		A2($author$project$Pages$Deploy$CopyText, d.ce, 'Image'))
+																		A2($author$project$Pages$Deploy$CopyText, d.cg, 'Image'))
 																	]))
 															]))),
 													$elm$core$Maybe$Just(
@@ -17640,7 +17770,7 @@ var $author$project$Pages$Deploy$view = F2(
 														_List_fromArray(
 															[
 																$elm$html$Html$text(
-																A2($author$project$Format$absolute, ctx.cV, d.bF))
+																A2($author$project$Format$absolute, ctx.cX, d.bH))
 															])))
 												])))
 									])),
@@ -17651,13 +17781,13 @@ var $author$project$Pages$Deploy$view = F2(
 										A3(
 											$author$project$Ui$btn,
 											'ghost sm',
-											{m: false, v: false, Z: $author$project$Pages$Deploy$CopyLog},
+											{m: false, v: false, _: $author$project$Pages$Deploy$CopyLog},
 											_List_fromArray(
 												[
 													$elm$html$Html$text('Copy')
 												]))),
 									A: true,
-									eC: (d.bz === 'in_progress') ? 'Deploy log · in progress' : 'Deploy log'
+									eE: (d.bB === 'in_progress') ? 'Deploy log · in progress' : 'Deploy log'
 								},
 								_List_fromArray(
 									[
@@ -17671,11 +17801,11 @@ var $author$project$Pages$Deploy$view = F2(
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$isEmpty(d.dX) ? '(no log recorded for this deploy)' : d.dX)
+												$elm$core$String$isEmpty(d.dZ) ? '(no log recorded for this deploy)' : d.dZ)
 											]))
 									])),
 								function () {
-								var _v5 = model.S;
+								var _v5 = model.T;
 								if (!_v5.$) {
 									var l = _v5.a;
 									return A2(
@@ -17817,7 +17947,7 @@ var $author$project$Pages$Health$fixView = function (fix) {
 			]));
 };
 var $author$project$Pages$Health$needsAttention = function (c) {
-	return (c.bz === 2) || (c.bz === 1);
+	return (c.bB === 2) || (c.bB === 1);
 };
 var $author$project$Pages$Health$checkRow = F3(
 	function (model, i, c) {
@@ -17829,7 +17959,7 @@ var $author$project$Pages$Health$checkRow = F3(
 				]),
 			_List_fromArray(
 				[
-					A2($author$project$Ui$statusIcon, 20, c.bz),
+					A2($author$project$Ui$statusIcon, 20, c.bB),
 					A2(
 					$elm$html$Html$div,
 					_List_fromArray(
@@ -17846,7 +17976,7 @@ var $author$project$Pages$Health$checkRow = F3(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(c.eC)
+									$elm$html$Html$text(c.eE)
 								])),
 							A2(
 							$elm$html$Html$p,
@@ -17863,17 +17993,17 @@ var $author$project$Pages$Health$checkRow = F3(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(c.cK)
+									$elm$html$Html$text(c.cM)
 								]))
 						]))
 				]));
-		if ($author$project$Pages$Health$needsAttention(c) || (c.bz === 3)) {
+		if ($author$project$Pages$Health$needsAttention(c) || (c.bB === 3)) {
 			return A2(
 				$elm$html$Html$li,
 				_List_fromArray(
 					[
 						$elm$html$Html$Attributes$class('row check'),
-						$elm$html$Html$Attributes$id('check-' + c.R),
+						$elm$html$Html$Attributes$id('check-' + c.S),
 						$author$project$Ui$stagger(i)
 					]),
 				_List_fromArray(
@@ -17881,7 +18011,7 @@ var $author$project$Pages$Health$checkRow = F3(
 						body,
 						A2(
 						$author$project$Ui$viewIf,
-						(!_Utils_eq(c.dl, $elm$core$Maybe$Nothing)) || (!_Utils_eq(c.dB, $elm$core$Maybe$Nothing)),
+						(!_Utils_eq(c.dn, $elm$core$Maybe$Nothing)) || (!_Utils_eq(c.dD, $elm$core$Maybe$Nothing)),
 						A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -17891,7 +18021,7 @@ var $author$project$Pages$Health$checkRow = F3(
 							_List_fromArray(
 								[
 									function () {
-									var _v0 = c.dl;
+									var _v0 = c.dn;
 									if (!_v0.$) {
 										var d = _v0.a;
 										return A2(
@@ -17909,7 +18039,7 @@ var $author$project$Pages$Health$checkRow = F3(
 									}
 								}(),
 									function () {
-									var _v1 = c.dB;
+									var _v1 = c.dD;
 									if (!_v1.$) {
 										var f = _v1.a;
 										return $author$project$Pages$Health$fixView(f);
@@ -17920,21 +18050,21 @@ var $author$project$Pages$Health$checkRow = F3(
 								])))
 					]));
 		} else {
-			var _v2 = c.dl;
+			var _v2 = c.dn;
 			if (_v2.$ === 1) {
 				return A2(
 					$elm$html$Html$li,
 					_List_fromArray(
 						[
 							$elm$html$Html$Attributes$class('row check'),
-							$elm$html$Html$Attributes$id('check-' + c.R),
+							$elm$html$Html$Attributes$id('check-' + c.S),
 							$author$project$Ui$stagger(i)
 						]),
 					_List_fromArray(
 						[body]));
 			} else {
 				var d = _v2.a;
-				var open = A2($elm$core$Set$member, c.R, model.av);
+				var open = A2($elm$core$Set$member, c.S, model.aw);
 				return A2(
 					$elm$html$Html$li,
 					_List_fromArray(
@@ -17945,7 +18075,7 @@ var $author$project$Pages$Health$checkRow = F3(
 								[
 									_Utils_Tuple2('open', open)
 								])),
-							$elm$html$Html$Attributes$id('check-' + c.R),
+							$elm$html$Html$Attributes$id('check-' + c.S),
 							$author$project$Ui$stagger(i)
 						]),
 					_List_fromArray(
@@ -17957,7 +18087,7 @@ var $author$project$Pages$Health$checkRow = F3(
 									$elm$html$Html$Attributes$class('check-toggle'),
 									$elm$html$Html$Attributes$type_('button'),
 									$elm$html$Html$Events$onClick(
-									$author$project$Pages$Health$Toggle(c.R)),
+									$author$project$Pages$Health$Toggle(c.S)),
 									A2(
 									$elm$html$Html$Attributes$attribute,
 									'aria-expanded',
@@ -18002,7 +18132,7 @@ var $author$project$Pages$Health$groupSection = F2(
 			A2(
 				$elm$core$List$filter,
 				function (c) {
-					return !c.bz;
+					return !c.bB;
 				},
 				checks));
 		var bad = $elm$core$List$length(
@@ -18025,7 +18155,7 @@ var $author$project$Pages$Health$groupSection = F2(
 									$elm$core$List$length(checks)) + ' ok'))))
 							]))),
 				A: true,
-				eC: name
+				eE: name
 			},
 			_List_fromArray(
 				[
@@ -18050,14 +18180,14 @@ var $author$project$Pages$Health$groups = function (checks) {
 					$elm$core$List$any,
 					function (_v0) {
 						var g = _v0.a;
-						return _Utils_eq(g, c.dD);
+						return _Utils_eq(g, c.dF);
 					},
 					acc) ? A2(
 					$elm$core$List$map,
 					function (_v1) {
 						var g = _v1.a;
 						var cs = _v1.b;
-						return _Utils_eq(g, c.dD) ? _Utils_Tuple2(
+						return _Utils_eq(g, c.dF) ? _Utils_Tuple2(
 							g,
 							_Utils_ap(
 								cs,
@@ -18069,7 +18199,7 @@ var $author$project$Pages$Health$groups = function (checks) {
 					_List_fromArray(
 						[
 							_Utils_Tuple2(
-							c.dD,
+							c.dF,
 							_List_fromArray(
 								[c]))
 						]));
@@ -18077,12 +18207,95 @@ var $author$project$Pages$Health$groups = function (checks) {
 		_List_Nil,
 		checks);
 };
+var $author$project$Pages$Health$Arm = function (a) {
+	return {$: 5, a: a};
+};
+var $author$project$Pages$Health$Reboot = {$: 7};
+var $author$project$Pages$Health$rebootSection = function (model) {
+	var waiting = !_Utils_eq(model.D, $author$project$Pages$Health$Idle);
+	var note = function () {
+		var _v0 = model.D;
+		switch (_v0.$) {
+			case 1:
+				return 'Asking the server to reboot…';
+			case 2:
+				var w = _v0.a;
+				return w.bA ? 'Rebooting. Waiting for the server to come back…' : 'Shutting down…';
+			default:
+				return 'Restarts the whole machine, which finishes installing updates. Every app is down for a minute or two and comes back on its own.';
+		}
+	}();
+	return A2(
+		$author$project$Ui$section,
+		{y: $elm$core$Maybe$Nothing, A: true, eE: 'Reboot'},
+		_List_fromArray(
+			[
+				A2(
+				$elm$html$Html$ul,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('rows')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$li,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('row reboot-row')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$p,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('grow small'),
+										$elm$html$Html$Attributes$classList(
+										_List_fromArray(
+											[
+												_Utils_Tuple2('muted', !waiting)
+											]))
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text(note)
+									])),
+								waiting ? A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('spin reboot-spin')
+									]),
+								_List_fromArray(
+									[
+										A2($author$project$Icon$viewSized, 18, $author$project$Icon$restart)
+									])) : $author$project$Ui$confirm(
+								{
+									bl: $elm$core$Maybe$Nothing,
+									bm: $author$project$Pages$Health$Arm,
+									g: model.g,
+									bo: 'Tap to reboot',
+									v: false,
+									bM: 'reboot',
+									br: 'outline sm',
+									aq: _List_fromArray(
+										[
+											A2($author$project$Icon$viewSized, 16, $author$project$Icon$restart),
+											$elm$html$Html$text('Reboot')
+										]),
+									bt: $author$project$Pages$Health$Reboot
+								})
+							]))
+					]))
+			]));
+};
 var $author$project$Pages$Health$overall = function (s) {
-	return (s.dz > 0) ? 2 : ((s.eQ > 0) ? 1 : ((s.eH > 0) ? 3 : 0));
+	return (s.dB > 0) ? 2 : ((s.eS > 0) ? 1 : ((s.eJ > 0) ? 3 : 0));
 };
 var $author$project$Pages$Health$summaryCard = function (h) {
-	var s = h.cK;
-	var total = ((s.d9 + s.eQ) + s.dz) + s.eH;
+	var s = h.cM;
+	var total = ((s.eb + s.eS) + s.dB) + s.eJ;
 	var o = $author$project$Pages$Health$overall(s);
 	var tone = function () {
 		switch (o) {
@@ -18096,13 +18309,13 @@ var $author$project$Pages$Health$summaryCard = function (h) {
 				return 'idle';
 		}
 	}();
-	var attention = A2($elm$core$List$filter, $author$project$Pages$Health$needsAttention, h.db);
+	var attention = A2($elm$core$List$filter, $author$project$Pages$Health$needsAttention, h.dd);
 	var headline = function () {
 		switch (o) {
 			case 0:
 				return 'All ' + ($elm$core$String$fromInt(total) + ' checks pass');
 			case 3:
-				return $elm$core$String$fromInt(s.d9) + (' of ' + ($elm$core$String$fromInt(total) + ' checks pass'));
+				return $elm$core$String$fromInt(s.eb) + (' of ' + ($elm$core$String$fromInt(total) + ' checks pass'));
 			default:
 				return A3(
 					$author$project$Format$plural,
@@ -18160,11 +18373,11 @@ var $author$project$Pages$Health$summaryCard = function (h) {
 										_List_fromArray(
 											[
 												$elm$html$Html$text(
-												$elm$core$String$fromInt(s.d9) + ' ok')
+												$elm$core$String$fromInt(s.eb) + ' ok')
 											])),
 										A2(
 										$author$project$Ui$viewIf,
-										s.eQ > 0,
+										s.eS > 0,
 										A2(
 											$elm$html$Html$span,
 											_List_fromArray(
@@ -18174,11 +18387,11 @@ var $author$project$Pages$Health$summaryCard = function (h) {
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													A3($author$project$Format$plural, s.eQ, 'warning', 'warnings'))
+													A3($author$project$Format$plural, s.eS, 'warning', 'warnings'))
 												]))),
 										A2(
 										$author$project$Ui$viewIf,
-										s.dz > 0,
+										s.dB > 0,
 										A2(
 											$elm$html$Html$span,
 											_List_fromArray(
@@ -18188,18 +18401,18 @@ var $author$project$Pages$Health$summaryCard = function (h) {
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													$elm$core$String$fromInt(s.dz) + ' failing')
+													$elm$core$String$fromInt(s.dB) + ' failing')
 												]))),
 										A2(
 										$author$project$Ui$viewIf,
-										s.eH > 0,
+										s.eJ > 0,
 										A2(
 											$elm$html$Html$span,
 											_List_Nil,
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													$elm$core$String$fromInt(s.eH) + ' not checked')
+													$elm$core$String$fromInt(s.eJ) + ' not checked')
 												])))
 									]))
 							]))
@@ -18225,11 +18438,11 @@ var $author$project$Pages$Health$summaryCard = function (h) {
 										$elm$html$Html$a,
 										_List_fromArray(
 											[
-												$elm$html$Html$Attributes$href('#check-' + c.R)
+												$elm$html$Html$Attributes$href('#check-' + c.S)
 											]),
 										_List_fromArray(
 											[
-												A2($author$project$Ui$statusIcon, 16, c.bz),
+												A2($author$project$Ui$statusIcon, 16, c.bB),
 												A2(
 												$elm$html$Html$span,
 												_List_fromArray(
@@ -18238,7 +18451,7 @@ var $author$project$Pages$Health$summaryCard = function (h) {
 													]),
 												_List_fromArray(
 													[
-														$elm$html$Html$text(c.eC)
+														$elm$html$Html$text(c.eE)
 													]))
 											]))
 									]));
@@ -18255,7 +18468,7 @@ var $author$project$Format$uptime = function (secs) {
 var $author$project$Pages$Health$view = F2(
 	function (ctx, model) {
 		var meta = function () {
-			var _v2 = model.a9;
+			var _v2 = model.ba;
 			if (_v2.$ === 1) {
 				var h = _v2.a;
 				var _v3 = A2(
@@ -18263,9 +18476,9 @@ var $author$project$Pages$Health$view = F2(
 					$elm$core$Basics$identity,
 					_List_fromArray(
 						[
-							h.dI,
-							h.ed,
-							A2($elm$core$Maybe$map, $author$project$Format$uptime, h.eK)
+							h.dK,
+							h.ef,
+							A2($elm$core$Maybe$map, $author$project$Format$uptime, h.eM)
 						]));
 				if (!_v3.b) {
 					return 'Firewall, access, updates, resources and backups.';
@@ -18287,12 +18500,12 @@ var $author$project$Pages$Health$view = F2(
 				$elm$core$List$cons,
 				$author$project$Ui$pageHead(
 					{
-						cW: _List_fromArray(
+						cY: _List_fromArray(
 							[
 								A3(
 								$author$project$Ui$btn,
 								'outline sm',
-								{m: false, v: model.ag, Z: $author$project$Pages$Health$CheckNow},
+								{m: false, v: model.ah, _: $author$project$Pages$Health$CheckNow},
 								_List_fromArray(
 									[
 										A2(
@@ -18302,7 +18515,7 @@ var $author$project$Pages$Health$view = F2(
 												$elm$html$Html$Attributes$classList(
 												_List_fromArray(
 													[
-														_Utils_Tuple2('spin', model.ag)
+														_Utils_Tuple2('spin', model.ah)
 													]))
 											]),
 										_List_fromArray(
@@ -18310,21 +18523,21 @@ var $author$project$Pages$Health$view = F2(
 												A2($author$project$Icon$viewSized, 15, $author$project$Icon$restart)
 											])),
 										$elm$html$Html$text(
-										model.ag ? 'Checking…' : 'Check now')
+										model.ah ? 'Checking…' : 'Check now')
 									]))
 							]),
-						c3: $elm$core$Maybe$Nothing,
-						dZ: _List_fromArray(
+						c5: $elm$core$Maybe$Nothing,
+						d$: _List_fromArray(
 							[
 								$elm$html$Html$text(meta)
 							]),
-						eC: _List_fromArray(
+						eE: _List_fromArray(
 							[
 								$elm$html$Html$text('Health')
 							])
 					}),
 				function () {
-					var _v0 = model.a9;
+					var _v0 = model.ba;
 					switch (_v0.$) {
 						case 0:
 							return _List_fromArray(
@@ -18351,15 +18564,16 @@ var $author$project$Pages$Health$view = F2(
 									A2(
 										$elm$core$List$map,
 										$author$project$Pages$Health$groupSection(model),
-										$author$project$Pages$Health$groups(h.db)),
+										$author$project$Pages$Health$groups(h.dd)),
 									_List_fromArray(
 										[
+											$author$project$Pages$Health$rebootSection(model),
 											$author$project$Ui$hint(
 											_List_fromArray(
 												[
 													$elm$html$Html$text('Server checks run live. Host checks (firewall, ports, SSH, packages, disk, certificates) come from a read-only report the host refreshes every 15 minutes'),
 													function () {
-													var _v1 = h.dH;
+													var _v1 = h.dJ;
 													if (!_v1.$) {
 														var t = _v1.a;
 														return A2(
@@ -18423,7 +18637,7 @@ var $author$project$Pages$Settings$initial = function (name) {
 var $elm$html$Html$Attributes$required = $elm$html$Html$Attributes$boolProperty('required');
 var $author$project$Pages$Settings$accountsSection = F2(
 	function (ctx, model) {
-		var _v0 = ctx.aq;
+		var _v0 = ctx.ar;
 		if (_v0.$ === 1) {
 			return $author$project$Ui$none;
 		} else {
@@ -18431,20 +18645,20 @@ var $author$project$Pages$Settings$accountsSection = F2(
 			var myId = A2(
 				$elm$core$Maybe$map,
 				function ($) {
-					return $.R;
+					return $.S;
 				},
-				me.eL);
+				me.eN);
 			return A2(
 				$author$project$Ui$section,
 				{
-					y: model.aE ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
+					y: model.aF ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
 						A3(
 							$author$project$Ui$btn,
 							'ghost sm',
 							{
 								m: false,
 								v: false,
-								Z: $author$project$Pages$Settings$ShowAddUser(true)
+								_: $author$project$Pages$Settings$ShowAddUser(true)
 							},
 							_List_fromArray(
 								[
@@ -18452,12 +18666,12 @@ var $author$project$Pages$Settings$accountsSection = F2(
 									$elm$html$Html$text('Add')
 								]))),
 					A: true,
-					eC: 'Accounts'
+					eE: 'Accounts'
 				},
 				_List_fromArray(
 					[
 						function () {
-						var _v1 = model.bi;
+						var _v1 = model.bj;
 						switch (_v1.$) {
 							case 0:
 								return $author$project$Ui$skeletonRows(2);
@@ -18489,7 +18703,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 											F2(
 												function (i, u) {
 													var isMe = _Utils_eq(
-														$elm$core$Maybe$Just(u.R),
+														$elm$core$Maybe$Just(u.S),
 														myId);
 													return A2(
 														$elm$html$Html$li,
@@ -18509,7 +18723,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 																_List_fromArray(
 																	[
 																		$elm$html$Html$text(
-																		$author$project$Pages$Settings$initial(u.cO))
+																		$author$project$Pages$Settings$initial(u.cQ))
 																	])),
 																A2(
 																$elm$html$Html$div,
@@ -18535,7 +18749,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 																					]),
 																				_List_fromArray(
 																					[
-																						$elm$html$Html$text(u.cO)
+																						$elm$html$Html$text(u.cQ)
 																					])),
 																				A2(
 																				$author$project$Ui$viewIf,
@@ -18551,7 +18765,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 																		_List_fromArray(
 																			[
 																				function () {
-																				var _v2 = u.dQ;
+																				var _v2 = u.dS;
 																				if (!_v2.$) {
 																					var t = _v2.a;
 																					return A2(
@@ -18574,25 +18788,25 @@ var $author$project$Pages$Settings$accountsSection = F2(
 																{
 																	m: false,
 																	v: false,
-																	Z: $author$project$Pages$Settings$ShowChangePw(!model.aG)
+																	_: $author$project$Pages$Settings$ShowChangePw(!model.aH)
 																},
 																_List_fromArray(
 																	[
 																		$elm$html$Html$text('Password')
 																	])) : $author$project$Ui$confirm(
 																{
-																	bk: $elm$core$Maybe$Just('Remove ' + u.cO),
-																	bl: $author$project$Pages$Settings$Arm,
+																	bl: $elm$core$Maybe$Just('Remove ' + u.cQ),
+																	bm: $author$project$Pages$Settings$Arm,
 																	g: model.g,
-																	bn: 'Remove',
+																	bo: 'Remove',
 																	v: false,
-																	bK: 'user:' + u.R,
-																	bq: 'icon',
-																	ap: _List_fromArray(
+																	bM: 'user:' + u.S,
+																	br: 'icon',
+																	aq: _List_fromArray(
 																		[
 																			$author$project$Icon$view($author$project$Icon$trash)
 																		]),
-																	bs: $author$project$Pages$Settings$DeleteUser(u)
+																	bt: $author$project$Pages$Settings$DeleteUser(u)
 																})
 															]));
 												}),
@@ -18601,7 +18815,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 						}
 					}(),
 						function () {
-						var _v3 = _Utils_Tuple2(model.aG, myId);
+						var _v3 = _Utils_Tuple2(model.aH, myId);
 						if (_v3.a && (!_v3.b.$)) {
 							var id = _v3.b.a;
 							return A2(
@@ -18623,7 +18837,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 												$elm$html$Html$Attributes$autocomplete(false),
 												A2($elm$html$Html$Attributes$attribute, 'autocomplete', 'current-password'),
 												$elm$html$Html$Attributes$required(true),
-												$elm$html$Html$Attributes$value(model.ah),
+												$elm$html$Html$Attributes$value(model.ai),
 												$elm$html$Html$Events$onInput($author$project$Pages$Settings$CurrentPw)
 											]),
 										_List_Nil),
@@ -18635,7 +18849,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 												$elm$html$Html$Attributes$placeholder('New password (10+ characters)'),
 												A2($elm$html$Html$Attributes$attribute, 'autocomplete', 'new-password'),
 												$elm$html$Html$Attributes$required(true),
-												$elm$html$Html$Attributes$value(model.X),
+												$elm$html$Html$Attributes$value(model.Y),
 												$elm$html$Html$Events$onInput($author$project$Pages$Settings$NextPw)
 											]),
 										_List_Nil),
@@ -18655,10 +18869,10 @@ var $author$project$Pages$Settings$accountsSection = F2(
 														$elm$html$Html$Attributes$classList(
 														_List_fromArray(
 															[
-																_Utils_Tuple2('busy', model.aU)
+																_Utils_Tuple2('busy', model.aV)
 															])),
 														$elm$html$Html$Attributes$type_('submit'),
-														$elm$html$Html$Attributes$disabled(model.aU)
+														$elm$html$Html$Attributes$disabled(model.aV)
 													]),
 												_List_fromArray(
 													[
@@ -18670,7 +18884,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 												{
 													m: false,
 													v: false,
-													Z: $author$project$Pages$Settings$ShowChangePw(false)
+													_: $author$project$Pages$Settings$ShowChangePw(false)
 												},
 												_List_fromArray(
 													[
@@ -18689,7 +18903,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 					}(),
 						A2(
 						$author$project$Ui$viewIf,
-						model.aE,
+						model.aF,
 						A2(
 							$elm$html$Html$form,
 							_List_fromArray(
@@ -18709,7 +18923,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 											$elm$html$Html$Attributes$spellcheck(false),
 											A2($elm$html$Html$Attributes$attribute, 'autocapitalize', 'none'),
 											$elm$html$Html$Attributes$required(true),
-											$elm$html$Html$Attributes$value(model.at),
+											$elm$html$Html$Attributes$value(model.au),
 											$elm$html$Html$Events$onInput($author$project$Pages$Settings$NewUser),
 											$elm$html$Html$Attributes$autofocus(true)
 										]),
@@ -18722,7 +18936,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 											$elm$html$Html$Attributes$placeholder('Password (10+ characters)'),
 											A2($elm$html$Html$Attributes$attribute, 'autocomplete', 'new-password'),
 											$elm$html$Html$Attributes$required(true),
-											$elm$html$Html$Attributes$value(model.W),
+											$elm$html$Html$Attributes$value(model.X),
 											$elm$html$Html$Events$onInput($author$project$Pages$Settings$NewPassword)
 										]),
 									_List_Nil),
@@ -18742,10 +18956,10 @@ var $author$project$Pages$Settings$accountsSection = F2(
 													$elm$html$Html$Attributes$classList(
 													_List_fromArray(
 														[
-															_Utils_Tuple2('busy', model.aW)
+															_Utils_Tuple2('busy', model.aX)
 														])),
 													$elm$html$Html$Attributes$type_('submit'),
-													$elm$html$Html$Attributes$disabled(model.aW)
+													$elm$html$Html$Attributes$disabled(model.aX)
 												]),
 											_List_fromArray(
 												[
@@ -18757,7 +18971,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 											{
 												m: false,
 												v: false,
-												Z: $author$project$Pages$Settings$ShowAddUser(false)
+												_: $author$project$Pages$Settings$ShowAddUser(false)
 											},
 											_List_fromArray(
 												[
@@ -18772,7 +18986,7 @@ var $author$project$Pages$Settings$accountsSection = F2(
 								]))),
 						A2(
 						$author$project$Ui$viewIf,
-						me.eO === 'token',
+						me.eQ === 'token',
 						A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -18800,9 +19014,9 @@ var $author$project$Pages$Settings$ghcrSection = function (model) {
 		A2(
 			$elm$core$Maybe$map,
 			function ($) {
-				return $.de;
+				return $.dg;
 			},
-			$author$project$Page$toMaybe(model.aL)),
+			$author$project$Page$toMaybe(model.aM)),
 		$elm$core$Maybe$Just(true));
 	return A2(
 		$author$project$Ui$section,
@@ -18810,26 +19024,26 @@ var $author$project$Pages$Settings$ghcrSection = function (model) {
 			y: configured ? $elm$core$Maybe$Just(
 				$author$project$Ui$confirm(
 					{
-						bk: $elm$core$Maybe$Nothing,
-						bl: $author$project$Pages$Settings$Arm,
+						bl: $elm$core$Maybe$Nothing,
+						bm: $author$project$Pages$Settings$Arm,
 						g: model.g,
-						bn: 'Remove?',
+						bo: 'Remove?',
 						v: false,
-						bK: 'ghcr',
-						bq: 'ghost sm',
-						ap: _List_fromArray(
+						bM: 'ghcr',
+						br: 'ghost sm',
+						aq: _List_fromArray(
 							[
 								$elm$html$Html$text('Remove')
 							]),
-						bs: $author$project$Pages$Settings$RemoveGhcr
+						bt: $author$project$Pages$Settings$RemoveGhcr
 					})) : $elm$core$Maybe$Nothing,
 			A: false,
-			eC: 'GHCR read token'
+			eE: 'GHCR read token'
 		},
 		_List_fromArray(
 			[
 				function () {
-				var _v0 = model.aL;
+				var _v0 = model.aM;
 				switch (_v0.$) {
 					case 0:
 						return $author$project$Ui$skeletonRows(1);
@@ -18838,7 +19052,7 @@ var $author$project$Pages$Settings$ghcrSection = function (model) {
 						return A3($author$project$Ui$errorNote, 'GHCR configuration', e, $elm$core$Maybe$Nothing);
 					default:
 						var g = _v0.a;
-						return g.de ? A2(
+						return g.dg ? A2(
 							$elm$html$Html$p,
 							_List_fromArray(
 								[
@@ -18856,7 +19070,7 @@ var $author$project$Pages$Settings$ghcrSection = function (model) {
 									_List_fromArray(
 										[
 											$elm$html$Html$text(
-											A2($elm$core$Maybe$withDefault, '', g.eD))
+											A2($elm$core$Maybe$withDefault, '', g.eF))
 										]))
 								])) : A2(
 							$elm$html$Html$p,
@@ -18887,7 +19101,7 @@ var $author$project$Pages$Settings$ghcrSection = function (model) {
 								$elm$html$Html$Attributes$placeholder(
 								configured ? 'New token' : 'ghp_… / github_pat_…'),
 								$elm$html$Html$Attributes$autocomplete(false),
-								$elm$html$Html$Attributes$value(model.Q),
+								$elm$html$Html$Attributes$value(model.R),
 								$elm$html$Html$Events$onInput($author$project$Pages$Settings$GhcrToken)
 							]),
 						_List_Nil),
@@ -18899,11 +19113,11 @@ var $author$project$Pages$Settings$ghcrSection = function (model) {
 								$elm$html$Html$Attributes$classList(
 								_List_fromArray(
 									[
-										_Utils_Tuple2('busy', model.aT)
+										_Utils_Tuple2('busy', model.aU)
 									])),
 								$elm$html$Html$Attributes$type_('submit'),
 								$elm$html$Html$Attributes$disabled(
-								model.aT || ($elm$core$String$trim(model.Q) === ''))
+								model.aU || ($elm$core$String$trim(model.R) === ''))
 							]),
 						_List_fromArray(
 							[
@@ -18994,7 +19208,7 @@ var $author$project$Pages$Settings$snippet = F3(
 	});
 var $author$project$Pages$Settings$mcpSection = F2(
 	function (ctx, model) {
-		var url = ctx.bu + '/mcp';
+		var url = ctx.bv + '/mcp';
 		var mcpJson = A2(
 			$elm$json$Json$Encode$encode,
 			2,
@@ -19031,7 +19245,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 					])));
 		return A2(
 			$author$project$Ui$section,
-			{y: $elm$core$Maybe$Nothing, A: true, eC: 'Connect Claude'},
+			{y: $elm$core$Maybe$Nothing, A: true, eE: 'Connect Claude'},
 			_List_fromArray(
 				[
 					A2(
@@ -19068,7 +19282,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 							A2(
 							$elm$html$Html$Attributes$attribute,
 							'aria-expanded',
-							model.ar ? 'true' : 'false')
+							model.as ? 'true' : 'false')
 						]),
 					_List_fromArray(
 						[
@@ -19081,7 +19295,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 									$elm$html$Html$Attributes$classList(
 									_List_fromArray(
 										[
-											_Utils_Tuple2('flip', model.ar)
+											_Utils_Tuple2('flip', model.as)
 										]))
 								]),
 							_List_fromArray(
@@ -19091,7 +19305,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 						])),
 					A2(
 					$author$project$Ui$viewIf,
-					model.ar,
+					model.as,
 					A2(
 						$elm$html$Html$div,
 						_List_fromArray(
@@ -19140,7 +19354,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 									$elm$html$Html$text('Connected clients')
 								])),
 							function () {
-							var _v0 = model.bc;
+							var _v0 = model.bd;
 							switch (_v0.$) {
 								case 0:
 									return $author$project$Ui$skeletonRows(1);
@@ -19193,7 +19407,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 																			_List_Nil,
 																			_List_fromArray(
 																				[
-																					$elm$html$Html$text(c.dd)
+																					$elm$html$Html$text(c.df)
 																				])),
 																			A2(
 																			$elm$html$Html$div,
@@ -19204,9 +19418,9 @@ var $author$project$Pages$Settings$mcpSection = F2(
 																			_List_fromArray(
 																				[
 																					$elm$html$Html$text(
-																					c.ei ? 'read-only · last used ' : 'full access · last used '),
+																					c.ek ? 'read-only · last used ' : 'full access · last used '),
 																					function () {
-																					var _v1 = c.dT;
+																					var _v1 = c.dV;
 																					if (!_v1.$) {
 																						var t = _v1.a;
 																						return A2($author$project$Ui$time, ctx, t);
@@ -19215,7 +19429,7 @@ var $author$project$Pages$Settings$mcpSection = F2(
 																					}
 																				}(),
 																					function () {
-																					var _v2 = c.c$;
+																					var _v2 = c.c1;
 																					if (!_v2.$) {
 																						var who = _v2.a;
 																						return $elm$html$Html$text(' · approved by ' + who);
@@ -19227,18 +19441,18 @@ var $author$project$Pages$Settings$mcpSection = F2(
 																		])),
 																	$author$project$Ui$confirm(
 																	{
-																		bk: $elm$core$Maybe$Nothing,
-																		bl: $author$project$Pages$Settings$Arm,
+																		bl: $elm$core$Maybe$Nothing,
+																		bm: $author$project$Pages$Settings$Arm,
 																		g: model.g,
-																		bn: 'Revoke?',
+																		bo: 'Revoke?',
 																		v: false,
-																		bK: 'mcp:' + c.R,
-																		bq: 'ghost sm',
-																		ap: _List_fromArray(
+																		bM: 'mcp:' + c.S,
+																		br: 'ghost sm',
+																		aq: _List_fromArray(
 																			[
 																				$elm$html$Html$text('Revoke')
 																			]),
-																		bs: $author$project$Pages$Settings$Revoke(c.R)
+																		bt: $author$project$Pages$Settings$Revoke(c.S)
 																	})
 																]));
 													}),
@@ -19303,7 +19517,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 					]));
 		});
 	var configured = function () {
-		var _v2 = model.aS;
+		var _v2 = model.aT;
 		if ((_v2.$ === 1) && (!_v2.a.$)) {
 			return true;
 		} else {
@@ -19320,20 +19534,20 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 					{
 						m: false,
 						v: false,
-						Z: $author$project$Pages$Settings$EditS3(!model.K)
+						_: $author$project$Pages$Settings$EditS3(!model.L)
 					},
 					_List_fromArray(
 						[
 							$elm$html$Html$text(
-							model.K ? 'Cancel' : (configured ? 'Replace' : 'Configure'))
+							model.L ? 'Cancel' : (configured ? 'Replace' : 'Configure'))
 						]))),
 			A: false,
-			eC: 'S3 backups'
+			eE: 'S3 backups'
 		},
 		_List_fromArray(
 			[
 				function () {
-				var _v0 = model.aS;
+				var _v0 = model.aT;
 				switch (_v0.$) {
 					case 0:
 						return $author$project$Ui$skeletonRows(2);
@@ -19345,7 +19559,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 							var _v1 = _v0.a;
 							return A2(
 								$author$project$Ui$viewIf,
-								!model.K,
+								!model.L,
 								A2(
 									$elm$html$Html$p,
 									_List_fromArray(
@@ -19368,7 +19582,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 							var c = _v0.a.a;
 							return A2(
 								$author$project$Ui$viewIf,
-								!model.K,
+								!model.L,
 								A2(
 									$elm$html$Html$div,
 									_List_Nil,
@@ -19386,7 +19600,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 															'Bucket',
 															_List_fromArray(
 																[
-																	$elm$html$Html$text(c.bE),
+																	$elm$html$Html$text(c.bG),
 																	A2(
 																	$elm$html$Html$span,
 																	_List_fromArray(
@@ -19395,7 +19609,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 																		]),
 																	_List_fromArray(
 																		[
-																			$elm$html$Html$text(' (' + (c.bR + ')'))
+																			$elm$html$Html$text(' (' + (c.bT + ')'))
 																		]))
 																]))),
 														$elm$core$Maybe$Just(
@@ -19412,7 +19626,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 																		]),
 																	_List_fromArray(
 																		[
-																			$elm$html$Html$text(c.bD)
+																			$elm$html$Html$text(c.bF)
 																		]))
 																]))),
 														A2(
@@ -19435,7 +19649,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 																			]))
 																	]));
 														},
-														c.bH),
+														c.bJ),
 														A2(
 														$elm$core$Maybe$map,
 														function (p_) {
@@ -19447,7 +19661,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 																		$elm$html$Html$text(p_)
 																	]));
 														},
-														c.bO)
+														c.bQ)
 													]))),
 											A2(
 											$elm$html$Html$div,
@@ -19459,18 +19673,18 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 												[
 													$author$project$Ui$confirm(
 													{
-														bk: $elm$core$Maybe$Nothing,
-														bl: $author$project$Pages$Settings$Arm,
+														bl: $elm$core$Maybe$Nothing,
+														bm: $author$project$Pages$Settings$Arm,
 														g: model.g,
-														bn: 'Remove S3 config?',
+														bo: 'Remove S3 config?',
 														v: false,
-														bK: 's3',
-														bq: 'ghost sm danger-text',
-														ap: _List_fromArray(
+														bM: 's3',
+														br: 'ghost sm danger-text',
+														aq: _List_fromArray(
 															[
 																$elm$html$Html$text('Remove')
 															]),
-														bs: $author$project$Pages$Settings$RemoveS3
+														bt: $author$project$Pages$Settings$RemoveS3
 													})
 												]))
 										])));
@@ -19479,7 +19693,7 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 			}(),
 				A2(
 				$author$project$Ui$viewIf,
-				model.K,
+				model.L,
 				A2(
 					$elm$html$Html$form,
 					_List_fromArray(
@@ -19489,12 +19703,12 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 						]),
 					_List_fromArray(
 						[
-							A6(field, 'Access key id', 0, model.t.bD, 'text', true, ''),
-							A6(field, 'Secret access key', 1, model.t.cB, 'password', true, ''),
-							A6(field, 'Bucket', 2, model.t.bE, 'text', true, ''),
-							A6(field, 'Region', 3, model.t.bR, 'text', true, 'us-east-1'),
-							A6(field, 'Endpoint (optional)', 4, model.t.bH, 'text', false, 'https://… for S3-compatible stores'),
-							A6(field, 'Path prefix (optional)', 5, model.t.bO, 'text', false, ''),
+							A6(field, 'Access key id', 0, model.t.bF, 'text', true, ''),
+							A6(field, 'Secret access key', 1, model.t.cD, 'password', true, ''),
+							A6(field, 'Bucket', 2, model.t.bG, 'text', true, ''),
+							A6(field, 'Region', 3, model.t.bT, 'text', true, 'us-east-1'),
+							A6(field, 'Endpoint (optional)', 4, model.t.bJ, 'text', false, 'https://… for S3-compatible stores'),
+							A6(field, 'Path prefix (optional)', 5, model.t.bQ, 'text', false, ''),
 							A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -19511,10 +19725,10 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 											$elm$html$Html$Attributes$classList(
 											_List_fromArray(
 												[
-													_Utils_Tuple2('busy', model.aV)
+													_Utils_Tuple2('busy', model.aW)
 												])),
 											$elm$html$Html$Attributes$type_('submit'),
-											$elm$html$Html$Attributes$disabled(model.aV)
+											$elm$html$Html$Attributes$disabled(model.aW)
 										]),
 									_List_fromArray(
 										[
@@ -19532,11 +19746,11 @@ var $author$project$Pages$Settings$s3Section = function (model) {
 var $author$project$Pages$Settings$serverSection = function (model) {
 	return A2(
 		$author$project$Ui$section,
-		{y: $elm$core$Maybe$Nothing, A: false, eC: 'Server'},
+		{y: $elm$core$Maybe$Nothing, A: false, eE: 'Server'},
 		_List_fromArray(
 			[
 				function () {
-				var _v0 = model.ba;
+				var _v0 = model.bb;
 				switch (_v0.$) {
 					case 0:
 						return $author$project$Ui$skeletonRows(3);
@@ -19557,10 +19771,10 @@ var $author$project$Pages$Settings$serverSection = function (model) {
 											'Version',
 											_List_fromArray(
 												[
-													$elm$html$Html$text('v' + i.eN),
+													$elm$html$Html$text('v' + i.eP),
 													A2(
 													$author$project$Ui$viewIf,
-													i.dW,
+													i.dY,
 													A2(
 														$elm$html$Html$span,
 														_List_fromArray(
@@ -19579,7 +19793,7 @@ var $author$project$Pages$Settings$serverSection = function (model) {
 											_List_fromArray(
 												[
 													function () {
-													var _v1 = i.dq;
+													var _v1 = i.ds;
 													if (!_v1.$) {
 														var d = _v1.a;
 														return A2(
@@ -19626,7 +19840,7 @@ var $author$project$Pages$Settings$serverSection = function (model) {
 															]))
 													]));
 										},
-										i.cY),
+										i.c_),
 										$elm$core$Maybe$Just(
 										A2(
 											$author$project$Ui$fact,
@@ -19634,9 +19848,9 @@ var $author$project$Pages$Settings$serverSection = function (model) {
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													A2($elm$core$Maybe$withDefault, 'unknown', i.dp)),
+													A2($elm$core$Maybe$withDefault, 'unknown', i.dr)),
 													function () {
-													var _v2 = i.ee;
+													var _v2 = i.eg;
 													if (!_v2.$) {
 														var p = _v2.a;
 														return A2(
@@ -19661,7 +19875,7 @@ var $author$project$Pages$Settings$serverSection = function (model) {
 											_List_fromArray(
 												[
 													$elm$html$Html$text(
-													$elm$core$String$fromInt(i.c0) + (' running of ' + $elm$core$String$fromInt(i.c1)))
+													$elm$core$String$fromInt(i.c2) + (' running of ' + $elm$core$String$fromInt(i.c3)))
 												])))
 									])));
 				}
@@ -19680,10 +19894,10 @@ var $author$project$Pages$Settings$view = F2(
 				[
 					$author$project$Ui$pageHead(
 					{
-						cW: _List_Nil,
-						c3: $elm$core$Maybe$Nothing,
-						dZ: _List_Nil,
-						eC: _List_fromArray(
+						cY: _List_Nil,
+						c5: $elm$core$Maybe$Nothing,
+						d$: _List_Nil,
+						eE: _List_fromArray(
 							[
 								$elm$html$Html$text('Settings')
 							])
@@ -19695,7 +19909,7 @@ var $author$project$Pages$Settings$view = F2(
 					$author$project$Pages$Settings$ghcrSection(model),
 					A2(
 					$author$project$Ui$section,
-					{y: $elm$core$Maybe$Nothing, A: false, eC: 'Maintenance'},
+					{y: $elm$core$Maybe$Nothing, A: false, eE: 'Maintenance'},
 					_List_fromArray(
 						[
 							A2(
@@ -19739,9 +19953,9 @@ var $author$project$Pages$Settings$view = F2(
 	});
 var $author$project$Main$view = function (model) {
 	var ctx = $author$project$Main$ctxOf(model);
-	var at = $author$project$Main$navIndex(model.ab);
+	var at = $author$project$Main$navIndex(model.ac);
 	return {
-		c6: _List_fromArray(
+		c8: _List_fromArray(
 			[
 				A2(
 				$elm$html$Html$div,
@@ -19818,18 +20032,18 @@ var $author$project$Main$view = function (model) {
 														$elm$html$Html$a,
 														_List_fromArray(
 															[
-																$elm$html$Html$Attributes$href(item.an),
+																$elm$html$Html$Attributes$href(item.ao),
 																$elm$html$Html$Attributes$classList(
 																_List_fromArray(
 																	[
 																		_Utils_Tuple2(
 																		'on',
-																		_Utils_eq(item.ao, at))
+																		_Utils_eq(item.ap, at))
 																	]))
 															]),
 														_List_fromArray(
 															[
-																$elm$html$Html$text(item.ap)
+																$elm$html$Html$text(item.aq)
 															]));
 												},
 												$author$project$Main$navItems))),
@@ -19843,9 +20057,9 @@ var $author$project$Main$view = function (model) {
 											[
 												A3(
 												$author$project$Ui$iconBtn,
-												(model.M === 'dark') ? 'Light theme' : 'Dark theme',
+												(model.N === 'dark') ? 'Light theme' : 'Dark theme',
 												$author$project$Main$ToggleTheme,
-												(model.M === 'dark') ? $author$project$Icon$sun : $author$project$Icon$moon),
+												(model.N === 'dark') ? $author$project$Icon$sun : $author$project$Icon$moon),
 												$author$project$Main$accountMenu(model)
 											]))
 									]))
@@ -19908,14 +20122,14 @@ var $author$project$Main$view = function (model) {
 												[
 													$author$project$Ui$pageHead(
 													{
-														cW: _List_Nil,
-														c3: $elm$core$Maybe$Just(
+														cY: _List_Nil,
+														c5: $elm$core$Maybe$Just(
 															_Utils_Tuple2('/', 'Apps')),
-														dZ: _List_fromArray(
+														d$: _List_fromArray(
 															[
 																$elm$html$Html$text('That page doesn\'t exist.')
 															]),
-														eC: _List_fromArray(
+														eE: _List_fromArray(
 															[
 																$elm$html$Html$text('Not found')
 															])
@@ -19955,31 +20169,31 @@ var $author$project$Main$view = function (model) {
 										$elm$html$Html$a,
 										_List_fromArray(
 											[
-												$elm$html$Html$Attributes$href(item.an),
+												$elm$html$Html$Attributes$href(item.ao),
 												$elm$html$Html$Attributes$class('tab'),
 												$elm$html$Html$Attributes$classList(
 												_List_fromArray(
 													[
 														_Utils_Tuple2(
 														'on',
-														_Utils_eq(item.ao, at))
+														_Utils_eq(item.ap, at))
 													]))
 											]),
 										_List_fromArray(
 											[
-												A2($author$project$Icon$viewSized, 22, item.aN),
+												A2($author$project$Icon$viewSized, 22, item.aO),
 												A2(
 												$elm$html$Html$span,
 												_List_Nil,
 												_List_fromArray(
 													[
-														$elm$html$Html$text(item.ap)
+														$elm$html$Html$text(item.aq)
 													]))
 											]));
 								},
 								$author$project$Main$navItems))),
 						function () {
-						var _v1 = model.aY;
+						var _v1 = model.aZ;
 						if (!_v1.$) {
 							var t = _v1.a;
 							return A2(
@@ -19990,21 +20204,21 @@ var $author$project$Main$view = function (model) {
 										$elm$html$Html$Attributes$classList(
 										_List_fromArray(
 											[
-												_Utils_Tuple2('bad', t.cN === 1)
+												_Utils_Tuple2('bad', t.cP === 1)
 											])),
 										$elm$html$Html$Attributes$type_('button'),
 										$elm$html$Html$Events$onClick(
-										$author$project$Main$DismissToast(t.R)),
+										$author$project$Main$DismissToast(t.S)),
 										A2($elm$html$Html$Attributes$attribute, 'role', 'status'),
 										$elm$html$Html$Attributes$id(
-										'toast-' + $elm$core$String$fromInt(t.R))
+										'toast-' + $elm$core$String$fromInt(t.S))
 									]),
 								_List_fromArray(
 									[
 										A2(
 										$author$project$Icon$viewSized,
 										18,
-										(t.cN === 1) ? $author$project$Icon$xCircle : $author$project$Icon$checkCircle),
+										(t.cP === 1) ? $author$project$Icon$xCircle : $author$project$Icon$checkCircle),
 										A2(
 										$elm$html$Html$div,
 										_List_Nil,
@@ -20015,10 +20229,10 @@ var $author$project$Main$view = function (model) {
 												_List_Nil,
 												_List_fromArray(
 													[
-														$elm$html$Html$text(t.eC)
+														$elm$html$Html$text(t.eE)
 													])),
 												function () {
-												var _v2 = t.dl;
+												var _v2 = t.dn;
 												if (!_v2.$) {
 													var d = _v2.a;
 													return A2(
@@ -20040,11 +20254,11 @@ var $author$project$Main$view = function (model) {
 					}()
 					]))
 			]),
-		eC: $author$project$Main$pageTitle(model)
+		eE: $author$project$Main$pageTitle(model)
 	};
 };
 var $author$project$Main$main = $elm$browser$Browser$application(
-	{dK: $author$project$Main$init, ea: $author$project$Main$UrlChanged, eb: $author$project$Main$LinkClicked, ew: $author$project$Main$subscriptions, eI: $author$project$Main$update, eP: $author$project$Main$view});
+	{dM: $author$project$Main$init, ec: $author$project$Main$UrlChanged, ed: $author$project$Main$LinkClicked, ey: $author$project$Main$subscriptions, eK: $author$project$Main$update, eR: $author$project$Main$view});
 _Platform_export({'Main':{'init':$author$project$Main$main(
 	A2(
 		$elm$json$Json$Decode$andThen,
@@ -20053,7 +20267,7 @@ _Platform_export({'Main':{'init':$author$project$Main$main(
 				$elm$json$Json$Decode$andThen,
 				function (now) {
 					return $elm$json$Json$Decode$succeed(
-						{Y: now, M: theme});
+						{Z: now, N: theme});
 				},
 				A2($elm$json$Json$Decode$field, 'now', $elm$json$Json$Decode$int));
 		},
