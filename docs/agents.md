@@ -64,6 +64,7 @@ curl -fsSL https://raw.githubusercontent.com/danbruder/litehouse/main/install-cl
 | Uploads and large files in `$LITEHOUSE_BLOB_PATH` | Set to `/data/blobs`. Each file there is uploaded to S3 once, never re-uploaded. |
 | Objects in S3 via `$LITEHOUSE_STORAGE_URL` (optional) | When the server has S3 configured, the app can store objects in litehouse's bucket under its own namespace, without S3 credentials. See "Object storage" below. |
 | Fit in 256 MB of RAM | That's the default limit. Raise it with `lh env <app> LITEHOUSE_MEMORY_LIMIT_MB 512`. |
+| Raw TCP or UDP ports (rare) | Only for protocols that can't go through HTTPS, such as WebRTC media. `EXPOSE <port>/udp` publishes a UDP port on the server as is. TCP is opt-in: `lh env <app> LITEHOUSE_PUBLISH_TCP_PORTS 7881` (comma-separated), then `lh restart <app>`. These ports skip Caddy, HTTPS and the firewall. |
 | Configuration through env vars | `lh env <app> KEY VALUE`, then `lh restart <app>`. Env changes apply to the next container start. |
 | App name is a DNS label | 1–63 lowercase letters, digits and hyphens. It becomes the subdomain. |
 

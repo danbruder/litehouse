@@ -1564,6 +1564,9 @@ async fn set_env(
             ),
         )
             .into_response(),
+        Err(e @ app_env::AppEnvError::InvalidValue { .. }) => {
+            (axum::http::StatusCode::BAD_REQUEST, e.to_string()).into_response()
+        }
         Err(e) => {
             tracing::error!("Failed to set environment variable '{}' for app '{}': {}", payload.key, name, e);
             (

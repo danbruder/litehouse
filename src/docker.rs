@@ -119,6 +119,53 @@ fn udp_port_bindings<'a>(
     }
 }
 
+/// Env var an app can set (via `lh env`) to open raw TCP ports on the host,
+/// e.g. `LITEHOUSE_PUBLISH_TCP_PORTS=7881`. For protocols Caddy can't proxy,
+/// such as WebRTC media over TCP.
+///
+/// TCP is opt-in, unlike EXPOSEd UDP, because nearly every image EXPOSEs its
+/// HTTP port and that one must stay behind Caddy.
+pub const PUBLISH_TCP_ENV_VAR: &str = "LITEHOUSE_PUBLISH_TCP_PORTS";
+
+/// Host TCP ports apps can't take: SSH, Caddy (80/443, dev 9090/9443), Caddy's
+/// old admin port, and litehouse-server itself.
+const RESERVED_TCP_PORTS: [u16; 7] = [22, 80, 443, 2019, 3030, 9090, 9443];
+
+/// Parse a comma-separated [`PUBLISH_TCP_ENV_VAR`] value. Blank means none.
+pub fn parse_publish_tcp_ports(value: &str) -> std::result::Result<Vec<u16>, String> {
+    let mut ports = Vec::new();
+    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let port = part
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p > 0)
+            .ok_or_else(|| format!("'{part}' is not a TCP port (use e.g. \"7881\" or \"7881,7882\")"))?;
+        if RESERVED_TCP_PORTS.contains(&port) {
+            return Err(format!("TCP port {port} is reserved by the server"));
+        }
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+    }
+    Ok(ports)
+}
+
+/// 1:1 host bindings for the given TCP ports.
+fn tcp_port_bindings(ports: &[u16]) -> bollard::models::PortMap {
+    ports
+        .iter()
+        .map(|port| {
+            (
+                format!("{port}/tcp"),
+                Some(vec![bollard::models::PortBinding {
+                    host_ip: Some("0.0.0.0".to_string()),
+                    host_port: Some(port.to_string()),
+                }]),
+            )
+        })
+        .collect()
+}
+
 #[instrument]
 pub async fn run(
     name: &str,
@@ -200,7 +247,8 @@ pub async fn run(
     }
 
     // UDP ports the image EXPOSEs get published 1:1 on the host. TCP traffic
-    // rides through Caddy over the docker network and is never published, but
+    // rides through Caddy over the docker network and is only published for
+    // ports the operator lists in LITEHOUSE_PUBLISH_TCP_PORTS, but
     // media servers (WebRTC SFUs etc.) need direct UDP reachability — NAT
     // hole-punching through docker's masquerade "works" only by conntrack
     // luck and fails for clients on strict NATs.
@@ -211,6 +259,28 @@ pub async fn run(
         .and_then(|img| img.config)
         .and_then(|cfg| cfg.exposed_ports)
         .and_then(|ports| udp_port_bindings(ports.keys()));
+
+    // The value is validated when it's set, so a bad one here predates that
+    // check: run the app without the ports rather than not at all.
+    let tcp_ports = env_vars
+        .iter()
+        .find(|e| e.key == PUBLISH_TCP_ENV_VAR)
+        .map(|e| parse_publish_tcp_ports(&e.value))
+        .transpose()
+        .unwrap_or_else(|e| {
+            tracing::warn!("Ignoring {} for {}: {}", PUBLISH_TCP_ENV_VAR, name, e);
+            None
+        })
+        .unwrap_or_default();
+
+    let mut port_bindings = udp_bindings.unwrap_or_default();
+    port_bindings.extend(tcp_port_bindings(&tcp_ports));
+    // Docker only publishes ports the container exposes, and the image may
+    // not EXPOSE the TCP ones.
+    let exposed_ports: std::collections::HashMap<String, std::collections::HashMap<(), ()>> = port_bindings
+        .keys()
+        .map(|port| (port.clone(), Default::default()))
+        .collect();
 
     // Configure volume binds, restart policy, and network mode
     let host_config = {
@@ -226,9 +296,9 @@ pub async fn run(
         config.memory = Some(memory_bytes);
         config.memory_swap = Some(memory_bytes);
 
-        if let Some(bindings) = udp_bindings {
-            info!("Publishing {} EXPOSEd UDP port(s) 1:1 on the host", bindings.len());
-            config.port_bindings = Some(bindings);
+        if !port_bindings.is_empty() {
+            info!("Publishing on the host 1:1: {:?}", port_bindings.keys());
+            config.port_bindings = Some(port_bindings);
         }
 
         // Add volume binds if provided
@@ -274,6 +344,7 @@ pub async fn run(
         image: Some(image_tag.to_string()),
         host_config,
         env,
+        exposed_ports: (!exposed_ports.is_empty()).then_some(exposed_ports),
         ..Default::default()
     };
 
@@ -1523,6 +1594,36 @@ mod tests {
     fn udp_port_bindings_none_when_no_udp() {
         let exposed = ["8080/tcp".to_string()];
         assert!(udp_port_bindings(exposed.iter()).is_none());
+    }
+
+    #[test]
+    fn publish_tcp_ports_parse_and_bind() {
+        assert_eq!(parse_publish_tcp_ports("7881, 5349,7881,").unwrap(), vec![7881, 5349]);
+        assert!(parse_publish_tcp_ports("").unwrap().is_empty());
+        for bad in ["0", "70000", "7881/tcp", "443", "22", "3030"] {
+            assert!(parse_publish_tcp_ports(bad).is_err(), "{bad} should be refused");
+        }
+        let map = tcp_port_bindings(&[7881]);
+        let binding = &map["7881/tcp"].as_ref().unwrap()[0];
+        assert_eq!(binding.host_port.as_deref(), Some("7881"));
+        assert_eq!(binding.host_ip.as_deref(), Some("0.0.0.0"));
+    }
+
+    #[tokio::test]
+    async fn run_publishes_only_the_requested_tcp_port() {
+        let name = "test-publish-tcp";
+        let container = format!("{name}-container");
+        let docker = connect().await.unwrap();
+        let force = Some(bollard::container::RemoveContainerOptions { force: true, ..Default::default() });
+        let _ = docker.remove_container(&container, force).await;
+        let env = vec![EnvVar::new("app-1", PUBLISH_TCP_ENV_VAR, "17881")];
+        let run_result = run(name, "nginx:alpine", env, vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let inspected = docker.inspect_container(&container, None).await;
+        let _ = docker.remove_container(&container, force).await;
+        run_result.unwrap();
+        // nginx EXPOSEs 80, which must stay unpublished.
+        let bindings = inspected.unwrap().host_config.unwrap().port_bindings.unwrap();
+        assert_eq!(bindings.keys().collect::<Vec<_>>(), vec!["17881/tcp"]);
     }
 
     #[tokio::test]
