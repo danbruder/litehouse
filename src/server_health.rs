@@ -718,7 +718,7 @@ pub fn evaluate(f: &ServerFacts) -> Vec<Check> {
                     format!("Published to the internet, past the firewall: {}.", public.join(", ")),
                 )
                 .detail("Docker's port forwarding is evaluated before ufw, so these are open even though ufw doesn't allow them.")
-                .fix("Publish to 127.0.0.1 only, or drop the port; apps should be reached through Caddy.");
+                .fix("Fine if you opened them on purpose (LITEHOUSE_PUBLISH_TCP_PORTS, or an EXPOSEd UDP port). Otherwise drop the port; apps should be reached through Caddy.");
             }
         }
     }
