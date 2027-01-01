@@ -1,4 +1,4 @@
-FROM alpine:3.24
+FROM alpine:3.25
 ARG TARGETARCH
 # `apk upgrade` picks up security fixes released since the alpine base
 # image was last published; the weekly scheduled rebuild re-runs it.
