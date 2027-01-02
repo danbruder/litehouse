@@ -25,14 +25,14 @@
 
 use askama::Template;
 use axum::{
+    Json, Router,
     extract::{Form, Path, Query, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
-    Json, Router,
 };
 use base64::Engine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Pool, Row, Sqlite};
 use std::collections::HashMap;
@@ -105,7 +105,10 @@ fn loopback_parts(uri: &str) -> Option<(&str, &str)> {
         None => (rest, "/"),
     };
     let host = if authority.starts_with('[') {
-        authority.split(']').next().map(|h| &authority[..h.len() + 1])?
+        authority
+            .split(']')
+            .next()
+            .map(|h| &authority[..h.len() + 1])?
     } else {
         authority.split(':').next()?
     };
@@ -318,17 +321,18 @@ async fn authorization_server_metadata(
 // Dynamic client registration
 // ---------------------------------------------------------------------
 
-async fn register(
-    State(state): State<Arc<RwLock<AppState>>>,
-    Json(body): Json<Value>,
-) -> Response {
+async fn register(State(state): State<Arc<RwLock<AppState>>>, Json(body): Json<Value>) -> Response {
     let pool = state.read().await.db_pool.clone();
     prune(&pool).await;
 
     let uris: Vec<String> = body
         .get("redirect_uris")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|u| u.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|u| u.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     if uris.is_empty() {
         return oauth_error(
@@ -341,7 +345,9 @@ async fn register(
         return oauth_error(
             StatusCode::BAD_REQUEST,
             "invalid_redirect_uri",
-            &format!("redirect URI not allowed: {bad} (only Claude's hosted callback or a loopback URI)"),
+            &format!(
+                "redirect URI not allowed: {bad} (only Claude's hosted callback or a loopback URI)"
+            ),
         );
     }
     let count: i64 = sqlx::query("SELECT COUNT(*) AS n FROM oauth_client")
@@ -376,7 +382,11 @@ async fn register(
     .await;
     if let Err(e) = stored {
         tracing::error!("oauth client registration failed: {e}");
-        return oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "registration failed");
+        return oauth_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "server_error",
+            "registration failed",
+        );
     }
     (
         StatusCode::CREATED,
@@ -467,10 +477,18 @@ async fn authorize_page(
         Err(r) => return *r,
     };
     if param(&p, "response_type") != "code" {
-        return redirect_error(&p, "unsupported_response_type", "only response_type=code is supported");
+        return redirect_error(
+            &p,
+            "unsupported_response_type",
+            "only response_type=code is supported",
+        );
     }
     if param(&p, "code_challenge").is_empty() || param(&p, "code_challenge_method") != "S256" {
-        return redirect_error(&p, "invalid_request", "PKCE with code_challenge_method=S256 is required");
+        return redirect_error(
+            &p,
+            "invalid_request",
+            "PKCE with code_challenge_method=S256 is required",
+        );
     }
     HtmlTemplate(AuthorizeTemplate {
         client_name: client.name,
@@ -519,7 +537,8 @@ async fn authorize_submit(
         if !crate::accounts::may_attempt(&keys) {
             error = crate::accounts::THROTTLED;
         } else if let Some(u) =
-            crate::accounts::check_credentials(&pool, param(&p, "username"), param(&p, "password")).await
+            crate::accounts::check_credentials(&pool, param(&p, "username"), param(&p, "password"))
+                .await
         {
             crate::accounts::clear_failures(&keys[..1]);
             approver = Some(crate::accounts::Principal::User {
@@ -554,7 +573,11 @@ async fn authorize_submit(
         .into_response();
     };
 
-    let scope = if param(&p, "access") == "read" { SCOPE_READ } else { SCOPE_FULL };
+    let scope = if param(&p, "access") == "read" {
+        SCOPE_READ
+    } else {
+        SCOPE_FULL
+    };
     let code = random_token("lhc_");
     let stored = sqlx::query(
         "INSERT INTO oauth_code (code_hash, client_id, redirect_uri, code_challenge, scope, expires_at, user_id) \
@@ -590,7 +613,10 @@ async fn authorize_submit(
 fn token_response(tokens: &IssuedTokens, scope: &str) -> Response {
     (
         StatusCode::OK,
-        [(header::CACHE_CONTROL, "no-store"), (header::PRAGMA, "no-cache")],
+        [
+            (header::CACHE_CONTROL, "no-store"),
+            (header::PRAGMA, "no-cache"),
+        ],
         Json(json!({
             "access_token": tokens.access,
             "token_type": "Bearer",
@@ -682,14 +708,24 @@ async fn exchange_code(
     .await;
     if let Err(e) = stored {
         tracing::error!("storing oauth token failed: {e}");
-        return oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "could not issue tokens");
+        return oauth_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "server_error",
+            "could not issue tokens",
+        );
     }
     prune(pool).await;
     token_response(&tokens, &scope)
 }
 
 async fn refresh(pool: &Pool<Sqlite>, admin_hash: &str, p: &HashMap<String, String>) -> Response {
-    let invalid = || oauth_error(StatusCode::BAD_REQUEST, "invalid_grant", "refresh token is invalid or expired");
+    let invalid = || {
+        oauth_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_grant",
+            "refresh token is invalid or expired",
+        )
+    };
     let row = sqlx::query(
         "SELECT id, client_id, scope, refresh_expires_at, admin_hash FROM oauth_token WHERE refresh_hash = ?",
     )
@@ -729,7 +765,11 @@ async fn refresh(pool: &Pool<Sqlite>, admin_hash: &str, p: &HashMap<String, Stri
     .await;
     if let Err(e) = updated {
         tracing::error!("rotating oauth token failed: {e}");
-        return oauth_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "could not issue tokens");
+        return oauth_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "server_error",
+            "could not issue tokens",
+        );
     }
     token_response(&tokens, &scope)
 }
@@ -815,7 +855,10 @@ pub fn router(state: Arc<RwLock<AppState>>) -> Router {
             get(authorization_server_metadata),
         )
         .route("/oauth/register", post(register))
-        .route("/oauth/authorize", get(authorize_page).post(authorize_submit))
+        .route(
+            "/oauth/authorize",
+            get(authorize_page).post(authorize_submit),
+        )
         .route("/oauth/token", post(token))
         .with_state(state)
 }
@@ -849,8 +892,14 @@ mod tests {
         assert!(!redirect_matches(&reg, "http://localhost:4567/other"));
         assert!(!redirect_matches(&reg, "http://127.0.0.1:4567/callback"));
         let hosted = vec!["https://claude.ai/api/mcp/auth_callback".to_string()];
-        assert!(redirect_matches(&hosted, "https://claude.ai/api/mcp/auth_callback"));
-        assert!(!redirect_matches(&hosted, "https://claude.ai/api/mcp/auth_callback?x=1"));
+        assert!(redirect_matches(
+            &hosted,
+            "https://claude.ai/api/mcp/auth_callback"
+        ));
+        assert!(!redirect_matches(
+            &hosted,
+            "https://claude.ai/api/mcp/auth_callback?x=1"
+        ));
     }
 
     #[test]
@@ -875,6 +924,9 @@ mod tests {
             with_query("https://x/cb", &[("code", "a b"), ("state", "s&1")]),
             "https://x/cb?code=a%20b&state=s%261"
         );
-        assert_eq!(with_query("https://x/cb?k=v", &[("code", "c")]), "https://x/cb?k=v&code=c");
+        assert_eq!(
+            with_query("https://x/cb?k=v", &[("code", "c")]),
+            "https://x/cb?k=v&code=c"
+        );
     }
 }

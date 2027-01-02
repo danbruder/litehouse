@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::{header, Request, StatusCode},
+    http::{Request, StatusCode, header},
     middleware::Next,
     response::Response,
 };
@@ -41,7 +41,11 @@ pub(crate) fn bearer_token(headers: &axum::http::HeaderMap) -> Option<String> {
 }
 
 pub(crate) fn constant_time_eq(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
 }
 
 /// How the caller presented their token. Bearer is the CLI/API path; Cookie
@@ -209,13 +213,19 @@ mod tests {
     #[test]
     fn extract_token_from_bearer_header() {
         let h = headers(&[("authorization", "Bearer tok123")]);
-        assert_eq!(extract_token(&h), Some(("tok123".into(), TokenSource::Bearer)));
+        assert_eq!(
+            extract_token(&h),
+            Some(("tok123".into(), TokenSource::Bearer))
+        );
     }
 
     #[test]
     fn extract_token_from_cookie() {
         let h = headers(&[("cookie", "theme=dark; litehouse_token=tok456; other=1")]);
-        assert_eq!(extract_token(&h), Some(("tok456".into(), TokenSource::Cookie)));
+        assert_eq!(
+            extract_token(&h),
+            Some(("tok456".into(), TokenSource::Cookie))
+        );
     }
 
     #[test]
@@ -233,8 +243,14 @@ mod tests {
     #[test]
     fn extract_token_rejects_malformed() {
         assert_eq!(extract_token(&headers(&[])), None);
-        assert_eq!(extract_token(&headers(&[("authorization", "Basic abc")])), None);
-        assert_eq!(extract_token(&headers(&[("cookie", "litehouse=nope")])), None);
+        assert_eq!(
+            extract_token(&headers(&[("authorization", "Basic abc")])),
+            None
+        );
+        assert_eq!(
+            extract_token(&headers(&[("cookie", "litehouse=nope")])),
+            None
+        );
     }
 
     #[test]
@@ -260,9 +276,15 @@ mod tests {
     #[test]
     fn same_origin_rejects_missing_and_empty() {
         // No Origin/Referer at all (a cross-site form post often omits them).
-        assert!(!same_origin(&headers(&[("host", "admin.lh.danbruder.com")])));
+        assert!(!same_origin(&headers(&[(
+            "host",
+            "admin.lh.danbruder.com"
+        )])));
         // No Host to compare against.
-        assert!(!same_origin(&headers(&[("origin", "https://admin.lh.danbruder.com")])));
+        assert!(!same_origin(&headers(&[(
+            "origin",
+            "https://admin.lh.danbruder.com"
+        )])));
     }
 
     #[test]

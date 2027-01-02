@@ -22,12 +22,12 @@
 
 use askama::Template;
 use axum::{
+    Router,
     extract::{Form, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
-    Router,
 };
 use serde::Deserialize;
 use std::sync::Arc;

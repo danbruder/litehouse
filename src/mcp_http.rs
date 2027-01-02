@@ -22,7 +22,7 @@
 use axum::{
     body::Bytes,
     extract::State,
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde_json::Value;
@@ -81,7 +81,11 @@ pub async fn mcp_post(
 ) -> Response {
     let (pool, admin_hash, server_config) = {
         let s = state.read().await;
-        (s.db_pool.clone(), s.admin_token_hash.clone(), s.server_config.clone())
+        (
+            s.db_pool.clone(),
+            s.admin_token_hash.clone(),
+            s.server_config.clone(),
+        )
     };
     let base = crate::oauth::public_base(&headers, &server_config);
 
@@ -93,11 +97,17 @@ pub async fn mcp_post(
         return unauthorized(&base, false);
     };
     let mode = if crate::auth::token_authorized(Some(&token), &admin_hash) {
-        Mode { remote: true, read_only: false }
+        Mode {
+            remote: true,
+            read_only: false,
+        }
     } else if let Some(grant) =
         crate::oauth::validate_access_token(&pool, &token, &admin_hash).await
     {
-        Mode { remote: true, read_only: grant.read_only() }
+        Mode {
+            remote: true,
+            read_only: grant.read_only(),
+        }
     } else {
         return unauthorized(&base, true);
     };
@@ -134,7 +144,10 @@ pub async fn mcp_post(
         }
         m => {
             let init = is_initialize(&m);
-            (crate::mcp::handle_message(m, &api, &config, mode).await, init)
+            (
+                crate::mcp::handle_message(m, &api, &config, mode).await,
+                init,
+            )
         }
     };
 
@@ -383,8 +396,14 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), 401);
-        let www = resp.headers()["www-authenticate"].to_str().unwrap().to_string();
-        assert!(www.contains("/.well-known/oauth-protected-resource/mcp"), "{www}");
+        let www = resp.headers()["www-authenticate"]
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(
+            www.contains("/.well-known/oauth-protected-resource/mcp"),
+            "{www}"
+        );
 
         let meta: Value = reqwest::get(format!("{base}/.well-known/oauth-protected-resource/mcp"))
             .await
@@ -406,31 +425,73 @@ mod tests {
     #[tokio::test]
     async fn admin_token_works_and_tools_reach_the_api_over_loopback() {
         let (base, _) = spawn_server().await;
-        let init = rpc(&base, ADMIN, json!({"jsonrpc":"2.0","id":1,"method":"initialize",
-            "params":{"protocolVersion":"2025-06-18"}})).await;
+        let init = rpc(
+            &base,
+            ADMIN,
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize",
+            "params":{"protocolVersion":"2025-06-18"}}),
+        )
+        .await;
         assert_eq!(init.status(), 200);
         assert!(init.headers().contains_key("mcp-session-id"));
         let init: Value = init.json().await.unwrap();
         assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
 
-        let notif = rpc(&base, ADMIN, json!({"jsonrpc":"2.0","method":"notifications/initialized"})).await;
+        let notif = rpc(
+            &base,
+            ADMIN,
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        )
+        .await;
         assert_eq!(notif.status(), 202);
 
-        let list: Value = rpc(&base, ADMIN, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
-            .await.json().await.unwrap();
-        let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter()
-            .map(|t| t["name"].as_str().unwrap()).collect();
+        let list: Value = rpc(
+            &base,
+            ADMIN,
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        )
+        .await
+        .json()
+        .await
+        .unwrap();
+        let names: Vec<&str> = list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
         assert!(names.contains(&"deploy"));
-        assert!(names.contains(&"create_app"), "remote create_app uses the server's GitHub token");
+        assert!(
+            names.contains(&"create_app"),
+            "remote create_app uses the server's GitHub token"
+        );
 
         // backup_status goes MCP -> ApiClient -> loopback /api with the
         // internal token -> DB.
-        let call: Value = rpc(&base, ADMIN, json!({"jsonrpc":"2.0","id":3,"method":"tools/call",
-            "params":{"name":"backup_status","arguments":{}}})).await.json().await.unwrap();
+        let call: Value = rpc(
+            &base,
+            ADMIN,
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call",
+            "params":{"name":"backup_status","arguments":{}}}),
+        )
+        .await
+        .json()
+        .await
+        .unwrap();
         assert_eq!(call["result"]["isError"], false, "{call}");
-        assert!(call["result"]["content"][0]["text"].as_str().unwrap().contains("last_backup_date"));
+        assert!(
+            call["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("last_backup_date")
+        );
 
-        let wrong = rpc(&base, "nope", json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).await;
+        let wrong = rpc(
+            &base,
+            "nope",
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/list"}),
+        )
+        .await;
         assert_eq!(wrong.status(), 401);
     }
 
@@ -443,16 +504,27 @@ mod tests {
             Err(_) => panic!("create user"),
         };
         let http = no_redirects();
-        let reg: Value = http.post(format!("{base}/oauth/register"))
+        let reg: Value = http
+            .post(format!("{base}/oauth/register"))
             .json(&json!({ "client_name": "Claude", "redirect_uris": [CALLBACK] }))
-            .send().await.unwrap().json().await.unwrap();
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         let client_id = reg["client_id"].as_str().unwrap().to_string();
         let verifier = "a-very-long-pkce-verifier-0123456789-abcdefghijklmnop";
         let challenge = crate::oauth::tests_support::pkce(verifier);
         let host = base.trim_start_matches("http://").to_string();
         let approve = |password: &'static str| {
-            let (http, base, host, client_id, challenge) =
-                (http.clone(), base.clone(), host.clone(), client_id.clone(), challenge.clone());
+            let (http, base, host, client_id, challenge) = (
+                http.clone(),
+                base.clone(),
+                host.clone(),
+                client_id.clone(),
+                challenge.clone(),
+            );
             async move {
                 http.post(format!("{base}/oauth/authorize"))
                     .header("origin", &base)
@@ -466,18 +538,31 @@ mod tests {
                         ("password", password),
                         ("decision", "allow"),
                     ])
-                    .send().await.unwrap()
+                    .send()
+                    .await
+                    .unwrap()
             }
         };
         let wrong = approve("wrong password").await;
         assert_eq!(wrong.status(), 200);
-        assert!(wrong.text().await.unwrap().contains("Wrong username or password"));
+        assert!(
+            wrong
+                .text()
+                .await
+                .unwrap()
+                .contains("Wrong username or password")
+        );
 
         let ok = approve("password123").await;
         assert_eq!(ok.status(), 303);
         let location = ok.headers()["location"].to_str().unwrap().to_string();
-        let code = location.split(['?', '&']).find_map(|kv| kv.strip_prefix("code=")).unwrap().to_string();
-        let tokens: Value = http.post(format!("{base}/oauth/token"))
+        let code = location
+            .split(['?', '&'])
+            .find_map(|kv| kv.strip_prefix("code="))
+            .unwrap()
+            .to_string();
+        let tokens: Value = http
+            .post(format!("{base}/oauth/token"))
             .form(&[
                 ("grant_type", "authorization_code"),
                 ("code", code.as_str()),
@@ -485,17 +570,39 @@ mod tests {
                 ("redirect_uri", CALLBACK),
                 ("code_verifier", verifier),
             ])
-            .send().await.unwrap().json().await.unwrap();
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         let access = tokens["access_token"].as_str().unwrap();
-        let ok = rpc(&base, access, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await;
+        let ok = rpc(
+            &base,
+            access,
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+        )
+        .await;
         assert_eq!(ok.status(), 200);
 
-        let conns: Value = reqwest::Client::new().get(format!("{base}/api/mcp/connections"))
-            .bearer_auth(ADMIN).send().await.unwrap().json().await.unwrap();
+        let conns: Value = reqwest::Client::new()
+            .get(format!("{base}/api/mcp/connections"))
+            .bearer_auth(ADMIN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         assert_eq!(conns[0]["approved_by"], "amy");
 
         crate::accounts::delete_user(&pool, &user.id).await.unwrap();
-        let gone = rpc(&base, access, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).await;
+        let gone = rpc(
+            &base,
+            access,
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        )
+        .await;
         assert_eq!(gone.status(), 401);
     }
 
@@ -506,14 +613,33 @@ mod tests {
         assert_eq!(tokens["scope"], "mcp:read");
         let access = tokens["access_token"].as_str().unwrap();
 
-        let list: Value = rpc(&base, access, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
-            .await.json().await.unwrap();
-        let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter()
-            .map(|t| t["name"].as_str().unwrap()).collect();
+        let list: Value = rpc(
+            &base,
+            access,
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+        )
+        .await
+        .json()
+        .await
+        .unwrap();
+        let names: Vec<&str> = list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
         assert!(names.contains(&"list_apps"));
         assert!(!names.contains(&"delete_app"));
-        let denied: Value = rpc(&base, access, json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
-            "params":{"name":"delete_app","arguments":{"app_name":"x"}}})).await.json().await.unwrap();
+        let denied: Value = rpc(
+            &base,
+            access,
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"delete_app","arguments":{"app_name":"x"}}}),
+        )
+        .await
+        .json()
+        .await
+        .unwrap();
         assert_eq!(denied["result"]["isError"], true);
 
         // Refresh rotates: the old refresh token stops working.
@@ -524,9 +650,14 @@ mod tests {
             let client_id = tokens["client_id"].as_str().unwrap().to_string();
             async move {
                 http.post(format!("{base}/oauth/token"))
-                    .form(&[("grant_type", "refresh_token"), ("refresh_token", rt.as_str()),
-                        ("client_id", client_id.as_str())])
-                    .send().await.unwrap()
+                    .form(&[
+                        ("grant_type", "refresh_token"),
+                        ("refresh_token", rt.as_str()),
+                        ("client_id", client_id.as_str()),
+                    ])
+                    .send()
+                    .await
+                    .unwrap()
             }
         };
         let old_rt = tokens["refresh_token"].as_str().unwrap().to_string();
@@ -535,19 +666,57 @@ mod tests {
         let r1: Value = r1.json().await.unwrap();
         assert_eq!(refresh(old_rt).await.status(), 400);
         let new_access = r1["access_token"].as_str().unwrap().to_string();
-        assert_eq!(rpc(&base, access, json!({"jsonrpc":"2.0","id":3,"method":"ping"})).await.status(), 401);
-        assert_eq!(rpc(&base, &new_access, json!({"jsonrpc":"2.0","id":3,"method":"ping"})).await.status(), 200);
+        assert_eq!(
+            rpc(
+                &base,
+                access,
+                json!({"jsonrpc":"2.0","id":3,"method":"ping"})
+            )
+            .await
+            .status(),
+            401
+        );
+        assert_eq!(
+            rpc(
+                &base,
+                &new_access,
+                json!({"jsonrpc":"2.0","id":3,"method":"ping"})
+            )
+            .await
+            .status(),
+            200
+        );
 
         // Listed in the admin API and revocable.
-        let conns: Value = http.get(format!("{base}/api/mcp/connections")).bearer_auth(ADMIN)
-            .send().await.unwrap().json().await.unwrap();
+        let conns: Value = http
+            .get(format!("{base}/api/mcp/connections"))
+            .bearer_auth(ADMIN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         assert_eq!(conns.as_array().unwrap().len(), 1);
         assert_eq!(conns[0]["client_name"], "Claude");
         let id = conns[0]["id"].as_str().unwrap();
-        let del = http.delete(format!("{base}/api/mcp/connections/{id}")).bearer_auth(ADMIN)
-            .send().await.unwrap();
+        let del = http
+            .delete(format!("{base}/api/mcp/connections/{id}"))
+            .bearer_auth(ADMIN)
+            .send()
+            .await
+            .unwrap();
         assert_eq!(del.status(), 204);
-        assert_eq!(rpc(&base, &new_access, json!({"jsonrpc":"2.0","id":4,"method":"ping"})).await.status(), 401);
+        assert_eq!(
+            rpc(
+                &base,
+                &new_access,
+                json!({"jsonrpc":"2.0","id":4,"method":"ping"})
+            )
+            .await
+            .status(),
+            401
+        );
     }
 
     #[tokio::test]
@@ -555,44 +724,89 @@ mod tests {
         let (base, state) = spawn_server().await;
         let tokens = oauth_flow(&base, "full").await;
         let access = tokens["access_token"].as_str().unwrap();
-        assert_eq!(rpc(&base, access, json!({"jsonrpc":"2.0","id":1,"method":"ping"})).await.status(), 200);
+        assert_eq!(
+            rpc(
+                &base,
+                access,
+                json!({"jsonrpc":"2.0","id":1,"method":"ping"})
+            )
+            .await
+            .status(),
+            200
+        );
         state.write().await.admin_token_hash = crate::auth::hash_token("rotated");
-        assert_eq!(rpc(&base, access, json!({"jsonrpc":"2.0","id":1,"method":"ping"})).await.status(), 401);
+        assert_eq!(
+            rpc(
+                &base,
+                access,
+                json!({"jsonrpc":"2.0","id":1,"method":"ping"})
+            )
+            .await
+            .status(),
+            401
+        );
     }
 
     #[tokio::test]
     async fn registration_rejects_foreign_redirects_and_consent_needs_same_origin() {
         let (base, _) = spawn_server().await;
         let http = no_redirects();
-        let bad = http.post(format!("{base}/oauth/register"))
+        let bad = http
+            .post(format!("{base}/oauth/register"))
             .json(&json!({"redirect_uris": ["https://evil.example/cb"]}))
-            .send().await.unwrap();
+            .send()
+            .await
+            .unwrap();
         assert_eq!(bad.status(), 400);
 
-        let reg: Value = http.post(format!("{base}/oauth/register"))
+        let reg: Value = http
+            .post(format!("{base}/oauth/register"))
             .json(&json!({"redirect_uris": ["http://localhost/callback"]}))
-            .send().await.unwrap().json().await.unwrap();
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         let client_id = reg["client_id"].as_str().unwrap();
-        let cross = http.post(format!("{base}/oauth/authorize"))
+        let cross = http
+            .post(format!("{base}/oauth/authorize"))
             .header("origin", "https://evil.example")
-            .form(&[("client_id", client_id), ("redirect_uri", "http://localhost:9999/callback"),
-                ("code_challenge", "c"), ("token", ADMIN), ("decision", "allow")])
-            .send().await.unwrap();
+            .form(&[
+                ("client_id", client_id),
+                ("redirect_uri", "http://localhost:9999/callback"),
+                ("code_challenge", "c"),
+                ("token", ADMIN),
+                ("decision", "allow"),
+            ])
+            .send()
+            .await
+            .unwrap();
         assert_eq!(cross.status(), 403);
 
         // An unregistered redirect never gets a redirect, just an error page.
-        let page = http.get(format!("{base}/oauth/authorize"))
-            .query(&[("response_type","code"),("client_id", client_id),
-                ("redirect_uri","https://evil.example/cb"),("code_challenge","c"),
-                ("code_challenge_method","S256")])
-            .send().await.unwrap();
+        let page = http
+            .get(format!("{base}/oauth/authorize"))
+            .query(&[
+                ("response_type", "code"),
+                ("client_id", client_id),
+                ("redirect_uri", "https://evil.example/cb"),
+                ("code_challenge", "c"),
+                ("code_challenge_method", "S256"),
+            ])
+            .send()
+            .await
+            .unwrap();
         assert_eq!(page.status(), 400);
     }
 
     #[test]
     fn loopback_base_maps_wildcards() {
         assert_eq!(loopback_base("0.0.0.0", 3030), "http://127.0.0.1:3030/api");
-        assert_eq!(loopback_base("127.0.0.1", 4000), "http://127.0.0.1:4000/api");
+        assert_eq!(
+            loopback_base("127.0.0.1", 4000),
+            "http://127.0.0.1:4000/api"
+        );
         assert_eq!(loopback_base("::", 3030), "http://[::1]:3030/api");
     }
 
@@ -601,11 +815,20 @@ mod tests {
         let base = "https://admin.example.com";
         let mut h = HeaderMap::new();
         assert!(origin_allowed(&h, base));
-        h.insert(header::ORIGIN, HeaderValue::from_static("https://claude.ai"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://claude.ai"),
+        );
         assert!(origin_allowed(&h, base));
-        h.insert(header::ORIGIN, HeaderValue::from_static("https://evil.example.com"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example.com"),
+        );
         assert!(!origin_allowed(&h, base));
-        h.insert(header::ORIGIN, HeaderValue::from_static("https://admin.example.com"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://admin.example.com"),
+        );
         assert!(origin_allowed(&h, base));
     }
 }

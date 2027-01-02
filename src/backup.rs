@@ -21,19 +21,19 @@
 //! Scheduling (running this on a timer) is a separate concern — this module
 //! only exposes `run_backup`, to be invoked by whatever driver wants it.
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
+use aws_sdk_s3::Client as S3Client;
 use aws_sdk_s3::config::{BehaviorVersion, Builder as S3ConfigBuilder, Region};
 use aws_sdk_s3::primitives::ByteStream;
-use aws_sdk_s3::Client as S3Client;
+use bollard::Docker;
 use bollard::container::{
     Config as ContainerConfig, CreateContainerOptions, LogsOptions, RemoveContainerOptions,
     WaitContainerOptions,
 };
 use bollard::models::HostConfig;
-use bollard::Docker;
+use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
-use flate2::Compression;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqlitePoolOptions;
@@ -180,7 +180,7 @@ fn validate_app_name_for_shell(name: &str) -> Result<(), BackupError> {
 /// its default client (rustls on aws-lc-rs) so clean builds skip compiling
 /// aws-lc's C sources; see the aws-sdk-s3 entry in Cargo.toml.
 fn https_client() -> aws_sdk_s3::config::SharedHttpClient {
-    use aws_smithy_http_client::tls::{rustls_provider::CryptoMode, Provider};
+    use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
     aws_smithy_http_client::Builder::new()
         .tls_provider(Provider::Rustls(CryptoMode::Ring))
         .build_https()
@@ -208,7 +208,12 @@ pub fn s3_client(cfg: &S3Config) -> S3Client {
 
 /// Upload a file to S3 at the given key.
 #[instrument(skip(client))]
-pub(crate) async fn upload_file(client: &S3Client, bucket: &str, key: &str, path: &Path) -> Result<()> {
+pub(crate) async fn upload_file(
+    client: &S3Client,
+    bucket: &str,
+    key: &str,
+    path: &Path,
+) -> Result<()> {
     let body = ByteStream::from_path(path)
         .await
         .with_context(|| format!("failed to read {} for upload", path.display()))?;
@@ -225,7 +230,12 @@ pub(crate) async fn upload_file(client: &S3Client, bucket: &str, key: &str, path
 
 /// Download an S3 object to a local path.
 #[instrument(skip(client))]
-pub(crate) async fn download_file(client: &S3Client, bucket: &str, key: &str, dest: &Path) -> Result<()> {
+pub(crate) async fn download_file(
+    client: &S3Client,
+    bucket: &str,
+    key: &str,
+    dest: &Path,
+) -> Result<()> {
     let obj = client
         .get_object()
         .bucket(bucket)
@@ -239,14 +249,17 @@ pub(crate) async fn download_file(client: &S3Client, bucket: &str, key: &str, de
         .await
         .with_context(|| format!("failed to read body of s3://{bucket}/{key}"))?
         .into_bytes();
-    std::fs::write(dest, &bytes)
-        .with_context(|| format!("failed to write {} ", dest.display()))?;
+    std::fs::write(dest, &bytes).with_context(|| format!("failed to write {} ", dest.display()))?;
     Ok(())
 }
 
 /// List all object keys under a prefix.
 #[instrument(skip(client))]
-pub(crate) async fn list_keys(client: &S3Client, bucket: &str, prefix: &str) -> Result<Vec<String>> {
+pub(crate) async fn list_keys(
+    client: &S3Client,
+    bucket: &str,
+    prefix: &str,
+) -> Result<Vec<String>> {
     let mut keys = Vec::new();
     let mut continuation_token: Option<String> = None;
     loop {
@@ -291,7 +304,12 @@ pub(crate) async fn delete_keys(client: &S3Client, bucket: &str, keys: &[String]
 /// and remove the matching rows from the `backup` catalog so it never lists
 /// an artifact that no longer exists in S3.
 #[instrument(skip(pool, client))]
-async fn prune_old_backups(pool: &Pool<Sqlite>, client: &S3Client, bucket: &str, prefix: &str) -> Result<()> {
+async fn prune_old_backups(
+    pool: &Pool<Sqlite>,
+    client: &S3Client,
+    bucket: &str,
+    prefix: &str,
+) -> Result<()> {
     let keys = list_keys(client, bucket, prefix).await?;
     let doomed = keys_to_prune(&keys, RETENTION_COUNT);
     if !doomed.is_empty() {
@@ -428,10 +446,8 @@ async fn run_snapshot_container(
         .await
         .context("failed to start snapshot container")?;
 
-    let mut wait_stream = docker.wait_container(
-        &container.id,
-        None::<WaitContainerOptions<String>>,
-    );
+    let mut wait_stream =
+        docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
     let mut exit_code: i64 = -1;
     while let Some(result) = wait_stream.next().await {
         match result {
@@ -447,10 +463,7 @@ async fn run_snapshot_container(
     if exit_code == -1 {
         // Fall back to inspecting the container state directly.
         let inspect = docker.inspect_container(&container.id, None).await?;
-        exit_code = inspect
-            .state
-            .and_then(|s| s.exit_code)
-            .unwrap_or(-1);
+        exit_code = inspect.state.and_then(|s| s.exit_code).unwrap_or(-1);
     }
 
     if exit_code != 0 {
@@ -507,8 +520,8 @@ async fn fetch_log_tail(docker: &Docker, container_id: &str) -> String {
 /// Tar up the staged backup directory `{backups_dir}/{app_name}` into
 /// `{dest}` (a `.tar.gz`).
 fn tar_staged_dir(staged_dir: &Path, dest: &Path) -> Result<()> {
-    let tar_gz = File::create(dest)
-        .with_context(|| format!("failed to create {}", dest.display()))?;
+    let tar_gz =
+        File::create(dest).with_context(|| format!("failed to create {}", dest.display()))?;
     let enc = GzEncoder::new(tar_gz, Compression::default());
     let mut tar = tar::Builder::new(enc);
     tar.append_dir_all(".", staged_dir)
@@ -543,7 +556,16 @@ pub async fn run_backup(pool: &Pool<Sqlite>, docker: &Docker) -> Result<BackupRe
     let mut failed = Vec::new();
 
     // 1. litehouse's own state DB.
-    match backup_state_db(pool, &client, &bucket, prefix.as_deref(), &date, &backups_dir).await {
+    match backup_state_db(
+        pool,
+        &client,
+        &bucket,
+        prefix.as_deref(),
+        &date,
+        &backups_dir,
+    )
+    .await
+    {
         Ok(()) => succeeded.push("litehouse".to_string()),
         Err(e) => {
             let msg = format!("{e:#}");
@@ -553,10 +575,22 @@ pub async fn run_backup(pool: &Pool<Sqlite>, docker: &Docker) -> Result<BackupRe
     }
 
     // 2. Every app.
-    let apps = db::app::get_all(pool).await.context("failed to list apps")?;
+    let apps = db::app::get_all(pool)
+        .await
+        .context("failed to list apps")?;
     for app in apps {
-        match backup_app(pool, docker, &client, &bucket, prefix.as_deref(), &date, &backups_dir, &app.id, &app.name)
-            .await
+        match backup_app(
+            pool,
+            docker,
+            &client,
+            &bucket,
+            prefix.as_deref(),
+            &date,
+            &backups_dir,
+            &app.id,
+            &app.name,
+        )
+        .await
         {
             Ok(()) => succeeded.push(app.name.clone()),
             Err(e) => {
@@ -568,8 +602,13 @@ pub async fn run_backup(pool: &Pool<Sqlite>, docker: &Docker) -> Result<BackupRe
     }
 
     // 3. Every app's git repo (only uploaded when its refs changed).
-    for app in db::app::get_all(pool).await.context("failed to list apps")? {
-        if let Err(e) = backup_repo(&client, &bucket, prefix.as_deref(), &app.name, Some(&date)).await {
+    for app in db::app::get_all(pool)
+        .await
+        .context("failed to list apps")?
+    {
+        if let Err(e) =
+            backup_repo(&client, &bucket, prefix.as_deref(), &app.name, Some(&date)).await
+        {
             let msg = format!("{e:#}");
             warn!("git repo backup failed for app '{}': {msg}", app.name);
             failed.push((format!("{} (git)", app.name), msg));
@@ -610,14 +649,19 @@ async fn backup_state_db(
     // harden the SQL literal construction anyway rather than relying on
     // that staying true forever.
     let escaped_path = sql_quote_literal(snapshot_path_str);
-    sqlx::query(sqlx::AssertSqlSafe(format!("VACUUM INTO '{}'", escaped_path)))
-        .execute(pool)
-        .await
-        .context("failed to VACUUM INTO litehouse state DB snapshot")?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "VACUUM INTO '{}'",
+        escaped_path
+    )))
+    .execute(pool)
+    .await
+    .context("failed to VACUUM INTO litehouse state DB snapshot")?;
 
     let key = state_backup_key(prefix, date);
     upload_file(client, bucket, &key, &snapshot_path).await?;
-    let size_bytes = std::fs::metadata(&snapshot_path).map(|m| m.len() as i64).unwrap_or(0);
+    let size_bytes = std::fs::metadata(&snapshot_path)
+        .map(|m| m.len() as i64)
+        .unwrap_or(0);
     let _ = std::fs::remove_file(&snapshot_path);
 
     if let Err(e) = db::backup::record_upload(pool, "litehouse-state", &key, size_bytes).await {
@@ -713,7 +757,9 @@ async fn backup_app(
 
     let key = app_backup_key(prefix, app_name, date);
     let upload_result = upload_file(client, bucket, &key, &tarball_path).await;
-    let size_bytes = std::fs::metadata(&tarball_path).map(|m| m.len() as i64).unwrap_or(0);
+    let size_bytes = std::fs::metadata(&tarball_path)
+        .map(|m| m.len() as i64)
+        .unwrap_or(0);
 
     // Clean up local staging regardless of upload outcome.
     let _ = std::fs::remove_file(&tarball_path);
@@ -796,7 +842,10 @@ async fn backup_blobs(
 /// Deliberately does *not* touch `system_config` — live S3/GHCR credentials
 /// must never be overwritten by whatever was captured in an old snapshot.
 #[instrument(skip(src_pool, dst_pool))]
-pub async fn copy_apps_from_snapshot(src_pool: &Pool<Sqlite>, dst_pool: &Pool<Sqlite>) -> Result<usize> {
+pub async fn copy_apps_from_snapshot(
+    src_pool: &Pool<Sqlite>,
+    dst_pool: &Pool<Sqlite>,
+) -> Result<usize> {
     let apps = db::app::get_all(src_pool)
         .await
         .context("failed to read apps from snapshot DB")?;
@@ -808,7 +857,12 @@ pub async fn copy_apps_from_snapshot(src_pool: &Pool<Sqlite>, dst_pool: &Pool<Sq
 
         let env_vars = db::env_var::get_by_app(src_pool, &app.id)
             .await
-            .with_context(|| format!("failed to read env vars for app '{}' from snapshot", app.name))?;
+            .with_context(|| {
+                format!(
+                    "failed to read env vars for app '{}' from snapshot",
+                    app.name
+                )
+            })?;
         for env_var in env_vars {
             db::env_var::insert_or_ignore(dst_pool, &env_var)
                 .await
@@ -961,7 +1015,8 @@ if [ -d /restore/blobs ]; then mkdir -p /data/blobs && cp -a /restore/blobs/. /d
         .await
         .context("failed to start restore container")?;
 
-    let mut wait_stream = docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
+    let mut wait_stream =
+        docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
     let mut exit_code: i64 = -1;
     while let Some(result) = wait_stream.next().await {
         match result {
@@ -1034,7 +1089,11 @@ async fn restore_app(
 ) -> Result<RestoreOutcome> {
     let image = match &app.image {
         Some(image) => image.clone(),
-        None => return Ok(RestoreOutcome::Skipped("no deployed image on record".to_string())),
+        None => {
+            return Ok(RestoreOutcome::Skipped(
+                "no deployed image on record".to_string(),
+            ));
+        }
     };
 
     let app_prefix = app_prefix_root(prefix, &app.name);
@@ -1044,7 +1103,7 @@ async fn restore_app(
         None => {
             return Ok(RestoreOutcome::Skipped(format!(
                 "no app data backups found under s3://{bucket}/{app_prefix}"
-            )))
+            )));
         }
     };
 
@@ -1056,8 +1115,12 @@ async fn restore_app(
 
     let stage_dir = backups_dir.join("restore").join(&app.name);
     let _ = std::fs::remove_dir_all(&stage_dir);
-    std::fs::create_dir_all(&stage_dir)
-        .with_context(|| format!("failed to create restore staging dir {}", stage_dir.display()))?;
+    std::fs::create_dir_all(&stage_dir).with_context(|| {
+        format!(
+            "failed to create restore staging dir {}",
+            stage_dir.display()
+        )
+    })?;
 
     let staged = async {
         let tarball_path = stage_dir.join("backup.tar.gz");
@@ -1189,7 +1252,10 @@ pub async fn restore_all(pool: &Pool<Sqlite>, docker: &Docker) -> Result<Restore
 
     // 2. Rebuild git repos that are missing locally from their S3 bundles.
     let mut repos = Vec::new();
-    for app in db::app::get_all(pool).await.context("failed to list apps")? {
+    for app in db::app::get_all(pool)
+        .await
+        .context("failed to list apps")?
+    {
         match restore_repo(&client, &bucket, prefix.as_deref(), &backups_dir, &app.name).await {
             Ok(true) => repos.push(app.name.clone()),
             Ok(false) => {}
@@ -1199,7 +1265,9 @@ pub async fn restore_all(pool: &Pool<Sqlite>, docker: &Docker) -> Result<Restore
 
     // 3. Restore each app's data (pull image, recreate volume, apply backup, start).
     let ghcr_token = db::system_config::get_ghcr_token(pool).await?;
-    let apps = db::app::get_all(pool).await.context("failed to list apps")?;
+    let apps = db::app::get_all(pool)
+        .await
+        .context("failed to list apps")?;
 
     let mut restored = Vec::new();
     let mut skipped = Vec::new();
@@ -1233,7 +1301,11 @@ pub async fn restore_all(pool: &Pool<Sqlite>, docker: &Docker) -> Result<Restore
         warn!("Caddy sync failed after restore (apps are up, routing may be stale): {e:#}");
     }
 
-    Ok(RestoreReport { restored, skipped, repos })
+    Ok(RestoreReport {
+        restored,
+        skipped,
+        repos,
+    })
 }
 
 // ---------------------------------------------------------------------
@@ -1315,7 +1387,9 @@ pub async fn list_app_backups(pool: &Pool<Sqlite>, app_name: &str) -> Result<Vec
             .with_context(|| format!("failed to list s3://{bucket}/{app_prefix}"))?;
         for obj in resp.contents() {
             let Some(key) = obj.key() else { continue };
-            let Some(date) = backup_date_from_key(&app_prefix, key) else { continue };
+            let Some(date) = backup_date_from_key(&app_prefix, key) else {
+                continue;
+            };
             backups.push(AppBackup {
                 date,
                 key: key.to_string(),
@@ -1375,7 +1449,12 @@ pub async fn rollback_app(
     let prefix = s3_config.path_prefix.clone();
 
     let key = app_backup_key(prefix.as_deref(), &app.name, date);
-    let keys = list_keys(&client, &bucket, &app_prefix_root(prefix.as_deref(), &app.name)).await?;
+    let keys = list_keys(
+        &client,
+        &bucket,
+        &app_prefix_root(prefix.as_deref(), &app.name),
+    )
+    .await?;
     if !keys.contains(&key) {
         return Err(RollbackError::NoSuchBackup {
             app: app.name.clone(),
@@ -1387,8 +1466,12 @@ pub async fn rollback_app(
     let backups_dir = config::get_backups_dir().context("failed to resolve backups directory")?;
     let stage_dir = backups_dir.join("rollback").join(&app.name);
     let _ = std::fs::remove_dir_all(&stage_dir);
-    std::fs::create_dir_all(&stage_dir)
-        .with_context(|| format!("failed to create rollback staging dir {}", stage_dir.display()))?;
+    std::fs::create_dir_all(&stage_dir).with_context(|| {
+        format!(
+            "failed to create rollback staging dir {}",
+            stage_dir.display()
+        )
+    })?;
 
     let result = async {
         // --- 1. Stage the backup. ---
@@ -1505,9 +1588,14 @@ async fn refs_fingerprint(repo: &Path) -> Result<String> {
         .await
         .context("failed to run git for-each-ref")?;
     if !out.status.success() {
-        bail!("git for-each-ref failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "git for-each-ref failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
-    Ok(crate::auth::hash_token(&String::from_utf8_lossy(&out.stdout)))
+    Ok(crate::auth::hash_token(&String::from_utf8_lossy(
+        &out.stdout,
+    )))
 }
 
 /// Where the fingerprint of the last uploaded bundle is kept: a file inside
@@ -1534,9 +1622,10 @@ pub async fn backup_repo(
     let fingerprint = refs_fingerprint(&repo).await?;
     let latest_marker = backed_up_marker(&repo, "latest");
     let daily_marker = backed_up_marker(&repo, "daily");
-    let latest_done = std::fs::read_to_string(&latest_marker).ok().as_deref() == Some(fingerprint.as_str());
-    let daily_done =
-        daily_date.is_none() || std::fs::read_to_string(&daily_marker).ok().as_deref() == Some(fingerprint.as_str());
+    let latest_done =
+        std::fs::read_to_string(&latest_marker).ok().as_deref() == Some(fingerprint.as_str());
+    let daily_done = daily_date.is_none()
+        || std::fs::read_to_string(&daily_marker).ok().as_deref() == Some(fingerprint.as_str());
     if latest_done && daily_done {
         return Ok(false);
     }
@@ -1552,7 +1641,13 @@ pub async fn backup_repo(
             std::fs::write(&latest_marker, &fingerprint).ok();
         }
         if let Some(date) = daily_date.filter(|_| !daily_done) {
-            upload_file(client, bucket, &repo_daily_key(prefix, app_name, date), &bundle).await?;
+            upload_file(
+                client,
+                bucket,
+                &repo_daily_key(prefix, app_name, date),
+                &bundle,
+            )
+            .await?;
             std::fs::write(&daily_marker, &fingerprint).ok();
             let daily_prefix = repo_daily_prefix(prefix, app_name);
             let keys = list_keys(client, bucket, &daily_prefix).await?;
@@ -1581,7 +1676,9 @@ const REPO_BACKUP_DELAY: std::time::Duration = std::time::Duration::from_secs(30
 /// isn't configured. Failures are logged; the nightly run retries.
 pub fn schedule_repo_backup(pool: Pool<Sqlite>, app_name: String) {
     {
-        let mut pending = PENDING_REPO_BACKUPS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut pending = PENDING_REPO_BACKUPS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if !pending.insert(app_name.clone()) {
             return;
         }
@@ -1601,7 +1698,15 @@ pub fn schedule_repo_backup(pool: Pool<Sqlite>, app_name: String) {
             }
         };
         let client = s3_client(&cfg);
-        match backup_repo(&client, &cfg.bucket, cfg.path_prefix.as_deref(), &app_name, None).await {
+        match backup_repo(
+            &client,
+            &cfg.bucket,
+            cfg.path_prefix.as_deref(),
+            &app_name,
+            None,
+        )
+        .await
+        {
             Ok(true) => info!("backed up git repo for '{app_name}' to S3"),
             Ok(false) => {}
             Err(e) => warn!("repo backup for '{app_name}' failed (the nightly run retries): {e:#}"),
@@ -1651,9 +1756,18 @@ mod tests {
             Some("2026-12-05")
         );
         assert_eq!(backup_date_from_key(p, "prod/apps/hello/notes.txt"), None);
-        assert_eq!(backup_date_from_key(p, "prod/apps/hello/2026-13-40.tar.gz"), None);
-        assert_eq!(backup_date_from_key(p, "prod/apps/other/2026-12-05.tar.gz"), None);
-        assert_eq!(backup_date_from_key(p, "prod/apps/hello/x/2026-12-05.tar.gz"), None);
+        assert_eq!(
+            backup_date_from_key(p, "prod/apps/hello/2026-13-40.tar.gz"),
+            None
+        );
+        assert_eq!(
+            backup_date_from_key(p, "prod/apps/other/2026-12-05.tar.gz"),
+            None
+        );
+        assert_eq!(
+            backup_date_from_key(p, "prod/apps/hello/x/2026-12-05.tar.gz"),
+            None
+        );
     }
 
     #[test]
@@ -1675,7 +1789,10 @@ mod tests {
             app_backup_key(None, "hello", "2026-07-03"),
             "apps/hello/2026-07-03.tar.gz"
         );
-        assert_eq!(state_backup_key(None, "2026-07-03"), "litehouse/2026-07-03.db");
+        assert_eq!(
+            state_backup_key(None, "2026-07-03"),
+            "litehouse/2026-07-03.db"
+        );
     }
 
     #[test]
@@ -1712,7 +1829,10 @@ mod tests {
             "litehouse/2026-07-03.db".to_string(),
             "litehouse/2026-07-01.db".to_string(),
         ];
-        assert_eq!(newest_key(&keys), Some("litehouse/2026-07-03.db".to_string()));
+        assert_eq!(
+            newest_key(&keys),
+            Some("litehouse/2026-07-03.db".to_string())
+        );
     }
 
     #[test]
@@ -1787,7 +1907,10 @@ mod tests {
             blob_key(Some("prod"), "hello", "photo.jpg"),
             "prod/blobs/hello/photo.jpg"
         );
-        assert_eq!(blob_key(None, "hello", "photo.jpg"), "blobs/hello/photo.jpg");
+        assert_eq!(
+            blob_key(None, "hello", "photo.jpg"),
+            "blobs/hello/photo.jpg"
+        );
     }
 
     #[test]
@@ -1876,7 +1999,10 @@ mod restore_tests {
         // deployed (has an image) — the snapshot's stale copy must not win.
         let mut app = App::new("live-app").unwrap();
         db::app::save(&dst_pool, &app).await.unwrap();
-        let mut live = db::app::get_by_name(&dst_pool, "live-app").await.unwrap().unwrap();
+        let mut live = db::app::get_by_name(&dst_pool, "live-app")
+            .await
+            .unwrap()
+            .unwrap();
         live.image = Some("ghcr.io/example/live-app:new".to_string());
         db::app::save(&dst_pool, &live).await.unwrap();
 
@@ -1886,8 +2012,14 @@ mod restore_tests {
 
         copy_apps_from_snapshot(&src_pool, &dst_pool).await.unwrap();
 
-        let reloaded = db::app::get_by_id(&dst_pool, &live.id).await.unwrap().unwrap();
-        assert_eq!(reloaded.image.as_deref(), Some("ghcr.io/example/live-app:new"));
+        let reloaded = db::app::get_by_id(&dst_pool, &live.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            reloaded.image.as_deref(),
+            Some("ghcr.io/example/live-app:new")
+        );
     }
 }
 
@@ -1967,7 +2099,12 @@ mod integration_tests {
         db::app::save(&pool, &app).await.expect("save app");
 
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
         crate::volume::create_app_volume(&docker, &app.id)
             .await
@@ -2046,7 +2183,12 @@ mod integration_tests {
 
         // Cleanup.
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
         cleanup_minio(minio_container);
     }
@@ -2071,11 +2213,20 @@ mod integration_tests {
 
         let status = std::process::Command::new("docker")
             .args([
-                "run", "-d", "--rm", "--name", minio_container,
-                "-p", &format!("{minio_port}:9000"),
-                "-e", "MINIO_ROOT_USER=minioadmin",
-                "-e", "MINIO_ROOT_PASSWORD=minioadmin",
-                "minio/minio", "server", "/data",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                minio_container,
+                "-p",
+                &format!("{minio_port}:9000"),
+                "-e",
+                "MINIO_ROOT_USER=minioadmin",
+                "-e",
+                "MINIO_ROOT_PASSWORD=minioadmin",
+                "minio/minio",
+                "server",
+                "/data",
             ])
             .status()
             .expect("start minio");
@@ -2091,7 +2242,11 @@ mod integration_tests {
             path_prefix: None,
         };
         let client = s3_client(&s3_config);
-        let _ = client.create_bucket().bucket(&s3_config.bucket).send().await;
+        let _ = client
+            .create_bucket()
+            .bucket(&s3_config.bucket)
+            .send()
+            .await;
 
         let system_config = crate::models::SystemConfig::new_s3_config(&s3_config);
         db::system_config::save_s3_config(&pool, &system_config)
@@ -2103,14 +2258,24 @@ mod integration_tests {
         db::app::save(&pool, &app).await.expect("save app");
 
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
         crate::volume::create_app_volume(&docker, &app.id)
             .await
             .expect("create app volume");
-        crate::volume::init_app_volume(&docker, &app.id, &crate::volume::get_app_volume_name(&app.id), None)
-            .await
-            .expect("init volume permissions");
+        crate::volume::init_app_volume(
+            &docker,
+            &app.id,
+            &crate::volume::get_app_volume_name(&app.id),
+            None,
+        )
+        .await
+        .expect("init volume permissions");
 
         // Seed a SQLite DB (so backup_app has something to do) and one blob file.
         seed_app_db(&docker, &app.id).await;
@@ -2118,21 +2283,43 @@ mod integration_tests {
 
         // First backup run: the blob should be uploaded.
         let report = run_backup(&pool, &docker).await.expect("first run_backup");
-        assert!(report.succeeded.contains(&app_name.to_string()), "first backup failed: {:?}", report.failed);
+        assert!(
+            report.succeeded.contains(&app_name.to_string()),
+            "first backup failed: {:?}",
+            report.failed
+        );
 
-        let stored_config = db::system_config::get_s3_config(&pool).await.unwrap().unwrap();
+        let stored_config = db::system_config::get_s3_config(&pool)
+            .await
+            .unwrap()
+            .unwrap();
         let prefix = stored_config.path_prefix.as_deref();
         let blob_prefix = blob_prefix_root(prefix, app_name);
 
-        let keys_after_first = list_keys(&client, &s3_config.bucket, &blob_prefix).await.expect("list keys");
-        assert_eq!(keys_after_first.len(), 1, "expected exactly one blob key, got {keys_after_first:?}");
+        let keys_after_first = list_keys(&client, &s3_config.bucket, &blob_prefix)
+            .await
+            .expect("list keys");
+        assert_eq!(
+            keys_after_first.len(),
+            1,
+            "expected exactly one blob key, got {keys_after_first:?}"
+        );
         let expected_key = blob_key(prefix, app_name, "photo.jpg");
-        assert!(keys_after_first.contains(&expected_key), "expected {expected_key} in {keys_after_first:?}");
+        assert!(
+            keys_after_first.contains(&expected_key),
+            "expected {expected_key} in {keys_after_first:?}"
+        );
 
         // Also assert the tarball backup did NOT capture the blob (it's excluded from files.tar.gz).
         let app_prefix = app_prefix_root(prefix, app_name);
-        let tarball_keys = list_keys(&client, &s3_config.bucket, &app_prefix).await.expect("list app keys");
-        assert_eq!(tarball_keys.len(), 1, "expected exactly one dated tarball, got {tarball_keys:?}");
+        let tarball_keys = list_keys(&client, &s3_config.bucket, &app_prefix)
+            .await
+            .expect("list app keys");
+        assert_eq!(
+            tarball_keys.len(),
+            1,
+            "expected exactly one dated tarball, got {tarball_keys:?}"
+        );
 
         let last_modified_after_first = client
             .head_object()
@@ -2147,10 +2334,20 @@ mod integration_tests {
         // Second backup run: the same blob must NOT be re-uploaded.
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let report2 = run_backup(&pool, &docker).await.expect("second run_backup");
-        assert!(report2.succeeded.contains(&app_name.to_string()), "second backup failed: {:?}", report2.failed);
+        assert!(
+            report2.succeeded.contains(&app_name.to_string()),
+            "second backup failed: {:?}",
+            report2.failed
+        );
 
-        let keys_after_second = list_keys(&client, &s3_config.bucket, &blob_prefix).await.expect("list keys");
-        assert_eq!(keys_after_second.len(), 1, "blob count must not change on a second run");
+        let keys_after_second = list_keys(&client, &s3_config.bucket, &blob_prefix)
+            .await
+            .expect("list keys");
+        assert_eq!(
+            keys_after_second.len(),
+            1,
+            "blob count must not change on a second run"
+        );
 
         let last_modified_after_second = client
             .head_object()
@@ -2168,7 +2365,12 @@ mod integration_tests {
 
         // Cleanup.
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
         cleanup_minio(minio_container);
     }
@@ -2178,10 +2380,17 @@ mod integration_tests {
         let app_volume = crate::volume::get_app_volume_name(app_id);
         let container_name = "litehouse-backup-test-seed-blob";
         let _ = docker
-            .remove_container(container_name, Some(RemoveContainerOptions { force: true, ..Default::default() }))
+            .remove_container(
+                container_name,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
             .await;
 
-        let script = format!("mkdir -p /data/blobs && printf '%s' '{contents}' > /data/blobs/{name}");
+        let script =
+            format!("mkdir -p /data/blobs && printf '%s' '{contents}' > /data/blobs/{name}");
         let container_config = ContainerConfig {
             image: Some("keinos/sqlite3:latest".to_string()),
             entrypoint: Some(vec!["sh".to_string()]),
@@ -2194,20 +2403,40 @@ mod integration_tests {
         };
 
         let container = docker
-            .create_container(Some(CreateContainerOptions { name: container_name.to_string(), platform: None }), container_config)
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: container_name.to_string(),
+                    platform: None,
+                }),
+                container_config,
+            )
             .await
             .expect("create seed-blob container");
-        docker.start_container::<String>(&container.id, None).await.expect("start seed-blob container");
+        docker
+            .start_container::<String>(&container.id, None)
+            .await
+            .expect("start seed-blob container");
 
-        let mut wait_stream = docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
+        let mut wait_stream =
+            docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
         while let Some(result) = wait_stream.next().await {
             let _ = result;
         }
         let inspect = docker.inspect_container(&container.id, None).await.unwrap();
-        assert_eq!(inspect.state.and_then(|s| s.exit_code).unwrap_or(-1), 0, "seeding blob file failed");
+        assert_eq!(
+            inspect.state.and_then(|s| s.exit_code).unwrap_or(-1),
+            0,
+            "seeding blob file failed"
+        );
 
         let _ = docker
-            .remove_container(&container.id, Some(RemoveContainerOptions { force: true, ..Default::default() }))
+            .remove_container(
+                &container.id,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
             .await;
     }
 
@@ -2231,11 +2460,20 @@ mod integration_tests {
 
         let status = std::process::Command::new("docker")
             .args([
-                "run", "-d", "--rm", "--name", minio_container,
-                "-p", &format!("{minio_port}:9000"),
-                "-e", "MINIO_ROOT_USER=minioadmin",
-                "-e", "MINIO_ROOT_PASSWORD=minioadmin",
-                "minio/minio", "server", "/data",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                minio_container,
+                "-p",
+                &format!("{minio_port}:9000"),
+                "-e",
+                "MINIO_ROOT_USER=minioadmin",
+                "-e",
+                "MINIO_ROOT_PASSWORD=minioadmin",
+                "minio/minio",
+                "server",
+                "/data",
             ])
             .status()
             .expect("start minio");
@@ -2251,10 +2489,16 @@ mod integration_tests {
             path_prefix: None,
         };
         let client = s3_client(&s3_config);
-        let _ = client.create_bucket().bucket(&s3_config.bucket).send().await;
+        let _ = client
+            .create_bucket()
+            .bucket(&s3_config.bucket)
+            .send()
+            .await;
 
         let system_config = crate::models::SystemConfig::new_s3_config(&s3_config);
-        db::system_config::save_s3_config(&pool, &system_config).await.expect("save s3 config");
+        db::system_config::save_s3_config(&pool, &system_config)
+            .await
+            .expect("save s3 config");
 
         let app_name = "restore-blobs-test-app";
         let mut app = crate::models::App::new(app_name).expect("valid app name");
@@ -2262,48 +2506,96 @@ mod integration_tests {
         db::app::save(&pool, &app).await.expect("save app");
 
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
-        crate::volume::create_app_volume(&docker, &app.id).await.expect("create app volume");
-        crate::volume::init_app_volume(&docker, &app.id, &crate::volume::get_app_volume_name(&app.id), None)
+        crate::volume::create_app_volume(&docker, &app.id)
             .await
-            .expect("init volume permissions");
+            .expect("create app volume");
+        crate::volume::init_app_volume(
+            &docker,
+            &app.id,
+            &crate::volume::get_app_volume_name(&app.id),
+            None,
+        )
+        .await
+        .expect("init volume permissions");
 
         seed_app_db(&docker, &app.id).await;
         seed_blob_file(&docker, &app.id, "photo.jpg", "original-photo-bytes").await;
 
         let report = run_backup(&pool, &docker).await.expect("run_backup");
-        assert!(report.succeeded.contains(&app_name.to_string()), "backup failed: {:?}", report.failed);
+        assert!(
+            report.succeeded.contains(&app_name.to_string()),
+            "backup failed: {:?}",
+            report.failed
+        );
 
         // Simulate disaster: wipe the app's volume entirely.
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
 
         let report = restore_all(&pool, &docker).await.expect("restore_all");
-        assert!(report.restored.contains(&app_name.to_string()), "restore skipped/failed: {:?}", report.skipped);
+        assert!(
+            report.restored.contains(&app_name.to_string()),
+            "restore skipped/failed: {:?}",
+            report.skipped
+        );
 
         // Read back the restored blob file directly from the volume via a one-shot container.
         let read_container = "litehouse-restore-blobs-verify";
         let _ = docker
-            .remove_container(read_container, Some(RemoveContainerOptions { force: true, ..Default::default() }))
+            .remove_container(
+                read_container,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
             .await;
         let verify_config = ContainerConfig {
             image: Some(crate::volume::UTILITY_IMAGE.to_string()),
             cmd: Some(vec!["cat".to_string(), "/data/blobs/photo.jpg".to_string()]),
             host_config: Some(HostConfig {
-                binds: Some(vec![format!("{}:/data:ro", crate::volume::get_app_volume_name(&app.id))]),
+                binds: Some(vec![format!(
+                    "{}:/data:ro",
+                    crate::volume::get_app_volume_name(&app.id)
+                )]),
                 ..Default::default()
             }),
             ..Default::default()
         };
         let container = docker
-            .create_container(Some(CreateContainerOptions { name: read_container.to_string(), platform: None }), verify_config)
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: read_container.to_string(),
+                    platform: None,
+                }),
+                verify_config,
+            )
             .await
             .expect("create verify container");
-        docker.start_container::<String>(&container.id, None).await.expect("start verify container");
+        docker
+            .start_container::<String>(&container.id, None)
+            .await
+            .expect("start verify container");
 
-        let logs_options = Some(LogsOptions::<String> { stdout: true, stderr: true, tail: "10".to_string(), ..Default::default() });
+        let logs_options = Some(LogsOptions::<String> {
+            stdout: true,
+            stderr: true,
+            tail: "10".to_string(),
+            ..Default::default()
+        });
         let mut stream = docker.logs(&container.id, logs_options);
         let mut out = String::new();
         while let Some(chunk) = stream.next().await {
@@ -2311,16 +2603,30 @@ mod integration_tests {
                 out.push_str(&log.to_string());
             }
         }
-        assert_eq!(out, "original-photo-bytes", "restored blob file contents must match what was backed up");
+        assert_eq!(
+            out, "original-photo-bytes",
+            "restored blob file contents must match what was backed up"
+        );
 
         let _ = docker
-            .remove_container(&container.id, Some(RemoveContainerOptions { force: true, ..Default::default() }))
+            .remove_container(
+                &container.id,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
             .await;
 
         // Stop the restored app container and clean up.
         let _ = crate::docker::stop_and_remove_container(&docker, app_name).await;
         let _ = std::process::Command::new("docker")
-            .args(["volume", "rm", "-f", &crate::volume::get_app_volume_name(&app.id)])
+            .args([
+                "volume",
+                "rm",
+                "-f",
+                &crate::volume::get_app_volume_name(&app.id),
+            ])
             .output();
         cleanup_minio(minio_container);
     }
@@ -2398,7 +2704,8 @@ mod integration_tests {
             .await
             .expect("start seed container");
 
-        let mut wait_stream = docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
+        let mut wait_stream =
+            docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
         while let Some(result) = wait_stream.next().await {
             let _ = result;
         }
@@ -2427,19 +2734,16 @@ mod integration_tests {
             .arg("SELECT COUNT(*) FROM t;")
             .output();
         match output {
-            Ok(out) if out.status.success() => {
-                String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0)
-            }
+            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .parse()
+                .unwrap_or(0),
             _ => {
                 // No local sqlite3 CLI — fall back to a coarse check that the
                 // file is non-trivial in size (VACUUM INTO of a table with a
                 // row is meaningfully larger than an empty DB).
                 let meta = std::fs::metadata(path).expect("db file metadata");
-                if meta.len() > 0 {
-                    1
-                } else {
-                    0
-                }
+                if meta.len() > 0 { 1 } else { 0 }
             }
         }
     }
@@ -2493,7 +2797,8 @@ mod integration_tests {
             .await
             .expect("start check container");
 
-        let mut wait_stream = docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
+        let mut wait_stream =
+            docker.wait_container(&container.id, None::<WaitContainerOptions<String>>);
         while let Some(result) = wait_stream.next().await {
             let _ = result;
         }
@@ -2587,7 +2892,11 @@ mod integration_tests {
             path_prefix: None,
         };
         let client = s3_client(&s3_config);
-        let _ = client.create_bucket().bucket(&s3_config.bucket).send().await;
+        let _ = client
+            .create_bucket()
+            .bucket(&s3_config.bucket)
+            .send()
+            .await;
 
         let system_config = crate::models::SystemConfig::new_s3_config(&s3_config);
         db::system_config::save_s3_config(&pool, &system_config)
@@ -2631,7 +2940,9 @@ mod integration_tests {
 
         // Simulate a disaster: the app's DB row, its data volume, and its
         // container all disappear.
-        db::app::delete_by_app_id(&pool, &app.id).await.expect("delete app row");
+        db::app::delete_by_app_id(&pool, &app.id)
+            .await
+            .expect("delete app row");
         assert!(db::app::get_by_id(&pool, &app.id).await.unwrap().is_none());
         let _ = std::process::Command::new("docker")
             .args(["rm", "-f", &container_name])
@@ -2654,16 +2965,24 @@ mod integration_tests {
             .await
             .expect("get app")
             .expect("app row should be restored");
-        assert_eq!(restored_app.id, app.id, "restored app should keep its original id");
+        assert_eq!(
+            restored_app.id, app.id,
+            "restored app should keep its original id"
+        );
         assert_eq!(restored_app.image.as_deref(), Some("nginx:alpine"));
 
         // The volume is repopulated with the original row.
         let row_count = read_row_count_from_volume(&docker, &restored_app.id).await;
-        assert_eq!(row_count, 1, "expected the seeded row to survive backup + restore");
+        assert_eq!(
+            row_count, 1,
+            "expected the seeded row to survive backup + restore"
+        );
 
         // Running restore_all again must be idempotent: still exactly one
         // app row, still restored, no duplication.
-        let restore_report_2 = restore_all(&pool, &docker).await.expect("restore_all again");
+        let restore_report_2 = restore_all(&pool, &docker)
+            .await
+            .expect("restore_all again");
         assert!(
             restore_report_2.restored.contains(&app_name.to_string()),
             "expected {app_name} in restored again, got restored={:?} skipped={:?}",
@@ -2694,11 +3013,19 @@ mod repo_key_tests {
 
     #[test]
     fn repo_key_layout() {
-        assert_eq!(repo_latest_key(Some("prod"), "up"), "prod/git/up/latest.bundle");
+        assert_eq!(
+            repo_latest_key(Some("prod"), "up"),
+            "prod/git/up/latest.bundle"
+        );
         assert_eq!(repo_latest_key(None, "up"), "git/up/latest.bundle");
-        assert_eq!(repo_daily_key(Some("prod"), "up", "2027-01-02"), "prod/git/up/daily/2027-01-02.bundle");
+        assert_eq!(
+            repo_daily_key(Some("prod"), "up", "2027-01-02"),
+            "prod/git/up/daily/2027-01-02.bundle"
+        );
         assert_eq!(repo_daily_prefix(Some(""), "up"), "git/up/daily/");
         // Never under the app-data root the tarball pruner walks.
-        assert!(!repo_latest_key(Some("prod"), "up").starts_with(&app_prefix_root(Some("prod"), "up")));
+        assert!(
+            !repo_latest_key(Some("prod"), "up").starts_with(&app_prefix_root(Some("prod"), "up"))
+        );
     }
 }

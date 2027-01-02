@@ -7,7 +7,7 @@
 //! terminal without either of those falls through to the device flow.
 
 use crate::config::ClientConfig;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::process::Command;
 
 /// litehouse's registered GitHub OAuth App client id, used for the device
@@ -81,11 +81,7 @@ fn gh_cli_token() -> Option<String> {
         return None;
     }
     let token = String::from_utf8(output.stdout).ok()?.trim().to_string();
-    if token.is_empty() {
-        None
-    } else {
-        Some(token)
-    }
+    if token.is_empty() { None } else { Some(token) }
 }
 
 fn stored_token() -> Option<String> {
@@ -161,14 +157,19 @@ mod tests {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn lock_env() -> std::sync::MutexGuard<'static, ()> {
-        ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn setup_test_dirs() -> (tempfile::TempDir, tempfile::TempDir) {
         let data_dir = tempfile::tempdir().unwrap();
         let config_dir = tempfile::tempdir().unwrap();
-        crate::config::set_test_dirs(data_dir.path().to_path_buf(), config_dir.path().to_path_buf())
-            .unwrap();
+        crate::config::set_test_dirs(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        )
+        .unwrap();
         (data_dir, config_dir)
     }
 

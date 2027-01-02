@@ -11,9 +11,9 @@
 //! [`Mode`] so tools can behave as fits the caller (`create_app` uses the
 //! server's own GitHub token remotely) and honour a read-only OAuth grant.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
 use crate::api_client::{ApiClient, LogStream};
@@ -38,7 +38,10 @@ pub struct Mode {
 }
 
 impl Mode {
-    pub const LOCAL: Mode = Mode { remote: false, read_only: false };
+    pub const LOCAL: Mode = Mode {
+        remote: false,
+        read_only: false,
+    };
 }
 
 /// Tools that never change anything.
@@ -294,8 +297,10 @@ async fn handle_request_with(
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             if !tool_allowed(&name, mode) {
-                let why =
-                    format!("'{}' isn't allowed: this connection was granted read-only access", name);
+                let why = format!(
+                    "'{}' isn't allowed: this connection was granted read-only access",
+                    name
+                );
                 return Some(success(id, tool_result(why, true)));
             }
             let result = match call_tool(&name, &args, api, config, mode).await {
@@ -322,7 +327,9 @@ fn required_str(args: &Value, key: &str) -> Result<String> {
 }
 
 fn optional_str(args: &Value, key: &str) -> Option<String> {
-    args.get(key).and_then(|v| v.as_str()).map(|s| s.to_string())
+    args.get(key)
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
 }
 
 fn optional_u64(args: &Value, key: &str) -> Option<u64> {
@@ -337,10 +344,11 @@ fn optional_bool(args: &Value, key: &str) -> Option<bool> {
 /// `env_list`'s result: keys always, values only when revealed.
 fn env_list_result(vars: Vec<crate::api_client::EnvVar>, reveal: bool) -> Value {
     if reveal {
-        json!(vars
-            .into_iter()
-            .map(|v| json!({ "key": v.key, "value": v.value }))
-            .collect::<Vec<_>>())
+        json!(
+            vars.into_iter()
+                .map(|v| json!({ "key": v.key, "value": v.value }))
+                .collect::<Vec<_>>()
+        )
     } else {
         json!(vars.into_iter().map(|v| v.key).collect::<Vec<_>>())
     }
@@ -393,15 +401,9 @@ async fn call_tool(
                 }
                 _ => None,
             };
-            let (outcome, deploys) = crate::deploy_wait::wait(
-                api,
-                &app,
-                sha.as_deref(),
-                limit,
-                timeout,
-                build.as_ref(),
-            )
-            .await?;
+            let (outcome, deploys) =
+                crate::deploy_wait::wait(api, &app, sha.as_deref(), limit, timeout, build.as_ref())
+                    .await?;
             let body = serde_json::to_string_pretty(&json!({
                 "outcome": outcome.label(),
                 "message": outcome.message(&app, sha.as_deref(), timeout),
@@ -443,7 +445,9 @@ async fn call_tool(
                 ));
             }
             let vars = api.list_env(&app).await?;
-            Ok(serde_json::to_string_pretty(&env_list_result(vars, reveal))?)
+            Ok(serde_json::to_string_pretty(&env_list_result(
+                vars, reveal,
+            ))?)
         }
         "start_app" => {
             let app = required_str(args, "app_name")?;
@@ -553,9 +557,15 @@ async fn call_tool(
 /// app's deploy token (it would land in a hosted chat transcript), and say
 /// what to do next.
 fn remote_create_summary(outcome: &mut Value) {
-    let Some(obj) = outcome.as_object_mut() else { return };
+    let Some(obj) = outcome.as_object_mut() else {
+        return;
+    };
     let had_token = obj.remove("deploy_token").is_some();
-    let name = obj.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let name = obj
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     let next = if obj.get("workflow_committed").and_then(|v| v.as_bool()) == Some(true) {
         match obj.get("commit_sha").and_then(|v| v.as_str()) {
             Some(sha) => format!(
@@ -570,7 +580,11 @@ fn remote_create_summary(outcome: &mut Value) {
     } else {
         // The workflow text is fine to keep; the token isn't.
         obj.remove("workflow");
-        let token_note = if had_token { " The deploy token was withheld from this chat." } else { "" };
+        let token_note = if had_token {
+            " The deploy token was withheld from this chat."
+        } else {
+            ""
+        };
         format!(
             "The app exists but its repo isn't wired up.{token_note} Fix the GitHub token \
              (admin UI Settings), then call create_app again with rotate_token: true."
@@ -668,7 +682,11 @@ mod tests {
     async fn agent_guide_tool_returns_the_guide() {
         let (api, config) = dummy_ctx();
         let resp = handle_request(
-            request(2, "tools/call", json!({ "name": "agent_guide", "arguments": {} })),
+            request(
+                2,
+                "tools/call",
+                json!({ "name": "agent_guide", "arguments": {} }),
+            ),
             &api,
             &config,
         )
@@ -727,10 +745,12 @@ mod tests {
         .unwrap();
         // A failed tool call is a successful JSON-RPC response with isError.
         assert_eq!(resp["result"]["isError"], true);
-        assert!(resp["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("unknown tool"));
+        assert!(
+            resp["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("unknown tool")
+        );
     }
 
     #[test]
@@ -757,33 +777,44 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(resp["result"]["isError"], true);
-        assert!(resp["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("image"));
+        assert!(
+            resp["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("image")
+        );
     }
 
     #[tokio::test]
     async fn create_app_missing_name_is_error_result() {
         let (api, config) = dummy_ctx();
         let resp = handle_request(
-            request(6, "tools/call", json!({ "name": "create_app", "arguments": {} })),
+            request(
+                6,
+                "tools/call",
+                json!({ "name": "create_app", "arguments": {} }),
+            ),
             &api,
             &config,
         )
         .await
         .unwrap();
         assert_eq!(resp["result"]["isError"], true);
-        assert!(resp["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("app_name"));
+        assert!(
+            resp["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("app_name")
+        );
     }
 
     #[test]
     fn env_list_hides_values_unless_revealed() {
         let vars = || {
-            vec![crate::api_client::EnvVar { key: "API_KEY".into(), value: "s3cret".into() }]
+            vec![crate::api_client::EnvVar {
+                key: "API_KEY".into(),
+                value: "s3cret".into(),
+            }]
         };
         let hidden = env_list_result(vars(), false);
         assert_eq!(hidden, json!(["API_KEY"]));
@@ -793,13 +824,24 @@ mod tests {
             json!([{ "key": "API_KEY", "value": "s3cret" }])
         );
         // Read-only connections can list keys.
-        let ro = tools_for(Mode { remote: true, read_only: true });
-        assert!(ro.as_array().unwrap().iter().any(|t| t["name"] == "env_list"));
+        let ro = tools_for(Mode {
+            remote: true,
+            read_only: true,
+        });
+        assert!(
+            ro.as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["name"] == "env_list")
+        );
     }
 
     #[test]
     fn remote_create_app_requires_repo_and_is_hidden_read_only() {
-        let remote = Mode { remote: true, read_only: false };
+        let remote = Mode {
+            remote: true,
+            read_only: false,
+        };
         let tools = tools_for(remote);
         let create = tools
             .as_array()
@@ -807,11 +849,27 @@ mod tests {
             .iter()
             .find(|t| t["name"] == "create_app")
             .expect("create_app over remote MCP");
-        assert_eq!(create["inputSchema"]["required"], json!(["app_name", "repo"]));
-        assert!(create["description"].as_str().unwrap().contains("server uses its own GitHub token"));
+        assert_eq!(
+            create["inputSchema"]["required"],
+            json!(["app_name", "repo"])
+        );
+        assert!(
+            create["description"]
+                .as_str()
+                .unwrap()
+                .contains("server uses its own GitHub token")
+        );
 
-        let ro = tools_for(Mode { remote: true, read_only: true });
-        assert!(!ro.as_array().unwrap().iter().any(|t| t["name"] == "create_app"));
+        let ro = tools_for(Mode {
+            remote: true,
+            read_only: true,
+        });
+        assert!(
+            !ro.as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["name"] == "create_app")
+        );
     }
 
     #[test]
@@ -830,5 +888,4 @@ mod tests {
         assert!(failed["next"].as_str().unwrap().contains("rotate_token"));
         assert!(!failed.to_string().contains("secret"));
     }
-
 }

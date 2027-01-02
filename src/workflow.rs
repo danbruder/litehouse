@@ -72,7 +72,11 @@ pub fn render_deploy_workflow(
 ) -> String {
     let owner = owner.to_lowercase();
     let repo = repo.to_lowercase();
-    let emulation = if platform == DEFAULT_PLATFORM { "" } else { EMULATION_STEPS };
+    let emulation = if platform == DEFAULT_PLATFORM {
+        ""
+    } else {
+        EMULATION_STEPS
+    };
 
     TEMPLATE
         .replace("__EMULATION_STEPS__", emulation)
@@ -104,7 +108,10 @@ mod tests {
         let yml = render_deploy_workflow("o", "r", "a", "https://h/hooks/deploy", DEFAULT_PLATFORM);
         assert_eq!(with_default_branch(&yml, "main"), yml);
         let trunk = with_default_branch(&yml, "trunk");
-        assert!(trunk.contains(r#"branches: [main, master, "trunk"]"#), "{trunk}");
+        assert!(
+            trunk.contains(r#"branches: [main, master, "trunk"]"#),
+            "{trunk}"
+        );
     }
 
     use super::*;
@@ -144,8 +151,13 @@ mod tests {
 
     #[test]
     fn workflow_contains_no_tabs_and_is_valid_yaml() {
-        let yml =
-            render_deploy_workflow("owner", "repo", "app", "https://example.com/hooks/deploy", DEFAULT_PLATFORM);
+        let yml = render_deploy_workflow(
+            "owner",
+            "repo",
+            "app",
+            "https://example.com/hooks/deploy",
+            DEFAULT_PLATFORM,
+        );
         assert!(!yml.contains('\t'));
         let parsed: serde_yaml::Value = serde_yaml::from_str(&yml).expect("valid yaml");
         assert!(parsed.get("jobs").is_some());
@@ -153,22 +165,40 @@ mod tests {
 
     #[test]
     fn amd64_workflow_builds_natively_without_emulation() {
-        let yml = render_deploy_workflow("o", "r", "a", "https://example.com/hooks/deploy", "linux/amd64");
+        let yml = render_deploy_workflow(
+            "o",
+            "r",
+            "a",
+            "https://example.com/hooks/deploy",
+            "linux/amd64",
+        );
         assert!(yml.contains("platforms: linux/amd64"));
         assert!(!yml.contains("setup-qemu-action"));
     }
 
     #[test]
     fn arm64_workflow_sets_up_emulation_and_is_valid_yaml() {
-        let yml = render_deploy_workflow("o", "r", "a", "https://example.com/hooks/deploy", "linux/arm64");
+        let yml = render_deploy_workflow(
+            "o",
+            "r",
+            "a",
+            "https://example.com/hooks/deploy",
+            "linux/arm64",
+        );
         assert!(yml.contains("platforms: linux/arm64"));
         assert!(yml.contains("docker/setup-qemu-action@v3"));
         assert!(yml.contains("docker/setup-buildx-action@v3"));
         assert!(!yml.contains("__"));
         let parsed: serde_yaml::Value = serde_yaml::from_str(&yml).expect("valid yaml");
-        let steps = parsed["jobs"]["deploy"]["steps"].as_sequence().expect("steps");
-        let qemu = steps.iter().position(|s| s["uses"].as_str() == Some("docker/setup-qemu-action@v3"));
-        let build = steps.iter().position(|s| s["uses"].as_str() == Some("docker/build-push-action@v6"));
+        let steps = parsed["jobs"]["deploy"]["steps"]
+            .as_sequence()
+            .expect("steps");
+        let qemu = steps
+            .iter()
+            .position(|s| s["uses"].as_str() == Some("docker/setup-qemu-action@v3"));
+        let build = steps
+            .iter()
+            .position(|s| s["uses"].as_str() == Some("docker/build-push-action@v6"));
         assert!(qemu.unwrap() < build.unwrap());
     }
 }

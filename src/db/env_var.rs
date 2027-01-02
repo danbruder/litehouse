@@ -88,12 +88,9 @@ pub async fn delete_by_key(pool: &Pool<Sqlite>, app_id: &str, key: &str) -> Resu
 /// Delete all environment variables for an app
 #[instrument(skip(pool))]
 pub async fn delete_by_app(pool: &Pool<Sqlite>, app_id: &str) -> Result<()> {
-    sqlx::query!(
-        r#"DELETE FROM env_var WHERE app_id = ?"#,
-        app_id
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query!(r#"DELETE FROM env_var WHERE app_id = ?"#, app_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -115,15 +112,18 @@ pub async fn init_default_env_vars(
         save(pool, &var).await?;
     }
 
-    info!("Initialized {} default environment variables for app {}", 4, app_name);
+    info!(
+        "Initialized {} default environment variables for app {}",
+        4, app_name
+    );
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test::get_test_pool;
     use crate::db::app;
+    use crate::db::test::get_test_pool;
     use crate::models::{App, EnvVar};
 
     #[tokio::test]
@@ -140,8 +140,16 @@ mod tests {
 
         let retrieved = get_by_app(&pool, &app.id).await.unwrap();
         assert_eq!(retrieved.len(), 2);
-        assert!(retrieved.iter().any(|e| e.key == "KEY1" && e.value == "value1"));
-        assert!(retrieved.iter().any(|e| e.key == "KEY2" && e.value == "value2"));
+        assert!(
+            retrieved
+                .iter()
+                .any(|e| e.key == "KEY1" && e.value == "value1")
+        );
+        assert!(
+            retrieved
+                .iter()
+                .any(|e| e.key == "KEY2" && e.value == "value2")
+        );
     }
 
     #[tokio::test]
@@ -247,7 +255,9 @@ mod tests {
         app::save(&pool, &app).await.unwrap();
 
         // Initialize default env vars
-        init_default_env_vars(&pool, &app.id, &app.name).await.unwrap();
+        init_default_env_vars(&pool, &app.id, &app.name)
+            .await
+            .unwrap();
 
         // Retrieve all env vars
         let retrieved = get_by_app(&pool, &app.id).await.unwrap();
@@ -256,9 +266,25 @@ mod tests {
         assert_eq!(retrieved.len(), 4);
 
         // Verify each default variable exists with correct value
-        assert!(retrieved.iter().any(|e| e.key == "DATABASE_PATH" && e.value == "/data/app.db"));
-        assert!(retrieved.iter().any(|e| e.key == "DATA_DIR" && e.value == "/data"));
-        assert!(retrieved.iter().any(|e| e.key == "APP_ID" && e.value == app.id));
-        assert!(retrieved.iter().any(|e| e.key == "APP_NAME" && e.value == app.name));
+        assert!(
+            retrieved
+                .iter()
+                .any(|e| e.key == "DATABASE_PATH" && e.value == "/data/app.db")
+        );
+        assert!(
+            retrieved
+                .iter()
+                .any(|e| e.key == "DATA_DIR" && e.value == "/data")
+        );
+        assert!(
+            retrieved
+                .iter()
+                .any(|e| e.key == "APP_ID" && e.value == app.id)
+        );
+        assert!(
+            retrieved
+                .iter()
+                .any(|e| e.key == "APP_NAME" && e.value == app.name)
+        );
     }
 }

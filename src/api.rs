@@ -15,10 +15,10 @@ use axum::body::StreamBody;
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     response::IntoResponse,
     routing::{delete, get, post},
-    Json, Router,
 };
 use bytes::Bytes;
 use futures_util::StreamExt;
@@ -80,9 +80,15 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/restore", post(run_restore))
         .route("/metrics/server", get(get_server_metrics))
         .route("/me", get(crate::accounts::me))
-        .route("/users", get(crate::accounts::list).post(crate::accounts::create))
+        .route(
+            "/users",
+            get(crate::accounts::list).post(crate::accounts::create),
+        )
         .route("/users/:id", delete(crate::accounts::remove))
-        .route("/users/:id/password", post(crate::accounts::change_password))
+        .route(
+            "/users/:id/password",
+            post(crate::accounts::change_password),
+        )
         .route("/mcp/connections", get(crate::oauth::list_connections))
         .route(
             "/mcp/connections/:id",
@@ -98,7 +104,10 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/hooks/deploy", post(hook_deploy))
         // Prebuilt artifacts (see crate::artifacts), authenticated by the
         // admin token or the app's deploy token.
-        .route("/apps/:name/artifacts/:sha", axum::routing::put(put_artifact))
+        .route(
+            "/apps/:name/artifacts/:sha",
+            axum::routing::put(put_artifact),
+        )
         // App object storage, authenticated per app by its storage token
         // (LITEHOUSE_STORAGE_TOKEN) — see `crate::storage`.
         .route("/storage/presign", post(storage_presign))
@@ -532,8 +541,14 @@ async fn deploy_app(
 
     let _guard = crate::commands::server::lock_app(&locks, &name).await;
 
-    match crate::deploy::deploy_app(&pool, &docker, &name, &payload.image, payload.sha.as_deref())
-        .await
+    match crate::deploy::deploy_app(
+        &pool,
+        &docker,
+        &name,
+        &payload.image,
+        payload.sha.as_deref(),
+    )
+    .await
     {
         Ok(deploy) if deploy.status == "succeeded" => (
             StatusCode::OK,
@@ -748,10 +763,19 @@ async fn put_artifact(
 ) -> impl IntoResponse {
     let (pool, docker, locks, admin_hash) = {
         let s = state.read().await;
-        (s.db_pool.clone(), s.docker.clone(), s.app_locks.clone(), s.admin_token_hash.clone())
+        (
+            s.db_pool.clone(),
+            s.docker.clone(),
+            s.app_locks.clone(),
+            s.admin_token_hash.clone(),
+        )
     };
     let unauthorized = || {
-        (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "unauthorized" }))).into_response()
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "unauthorized" })),
+        )
+            .into_response()
     };
     let Some(token) = crate::auth::bearer_token(&headers) else {
         return unauthorized();
@@ -770,14 +794,26 @@ async fn put_artifact(
         return unauthorized();
     }
     let Some(app) = app else {
-        return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "no such app" }))).into_response();
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "no such app" })),
+        )
+            .into_response();
     };
-    let bad_request =
-        |msg: String| (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg }))).into_response();
+    let bad_request = |msg: String| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": msg })),
+        )
+            .into_response()
+    };
     if !crate::artifacts::valid_sha(&sha) {
         return bad_request(format!("'{sha}' is not a full lowercase commit sha"));
     }
-    let expected = headers.get("x-artifact-sha256").and_then(|v| v.to_str().ok()).map(str::to_string);
+    let expected = headers
+        .get("x-artifact-sha256")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
 
     let meta = match crate::artifacts::store(&app.name, &sha, body, expected.as_deref()).await {
         Ok(meta) => meta,
@@ -786,9 +822,33 @@ async fn put_artifact(
 
     let mut deploy = None;
     if query.deploy {
-        let _guard = crate::commands::server::lock_app(&locks, &app.name).await;
-        let image = crate::artifacts::image_tag(&app.name, &sha);
-        match crate::deploy::deploy_app(&pool, &docker, &app.name, &image, Some(&sha)).await {
+        // In its own task: if the client (or a proxy in between) drops the
+        // connection mid-deploy, axum drops this handler, and a deploy
+        // cancelled halfway stays `in_progress` forever. The task finishes
+        // the deploy either way.
+        let task = {
+            let (pool, docker, locks, app_name, sha) = (
+                pool.clone(),
+                docker.clone(),
+                locks.clone(),
+                app.name.clone(),
+                sha.clone(),
+            );
+            tokio::spawn(async move {
+                let _guard = crate::commands::server::lock_app(&locks, &app_name).await;
+                let image = crate::artifacts::image_tag(&app_name, &sha);
+                let result =
+                    crate::deploy::deploy_app(&pool, &docker, &app_name, &image, Some(&sha)).await;
+                // After the deploy, so the new one is the protected one.
+                spawn_artifact_upkeep(pool, docker, app_name, sha);
+                result
+            })
+        };
+        let result = match task.await {
+            Ok(result) => result,
+            Err(e) => Err(anyhow::anyhow!("deploy task failed: {e}")),
+        };
+        match result {
             Ok(d) => {
                 deploy = Some(DeployResponse {
                     status: d.status,
@@ -800,23 +860,41 @@ async fn put_artifact(
         }
     }
 
-    // Off the request path: copy to S3, then prune (after the deploy, so the
-    // new one is the protected one).
-    {
-        let (pool, docker, app_name, sha) = (pool.clone(), docker.clone(), app.name.clone(), sha.clone());
-        tokio::spawn(async move {
-            if let Err(e) = crate::artifacts::upload_to_s3(&pool, &app_name, &sha).await {
-                tracing::warn!("artifact {app_name}@{sha}: S3 upload failed: {e:#}");
-            }
-            if let Err(e) = crate::artifacts::prune_local(&pool, &docker, &app_name).await {
-                tracing::warn!("artifact {app_name}: local prune failed: {e:#}");
-            }
-        });
+    if !query.deploy {
+        spawn_artifact_upkeep(pool.clone(), docker.clone(), app.name.clone(), sha.clone());
     }
 
     let failed = deploy.as_ref().is_some_and(|d| d.status != "succeeded");
-    let status = if failed { StatusCode::BAD_GATEWAY } else { StatusCode::OK };
-    (status, Json(PutArtifactResponse { artifact: meta, deploy })).into_response()
+    let status = if failed {
+        StatusCode::BAD_GATEWAY
+    } else {
+        StatusCode::OK
+    };
+    (
+        status,
+        Json(PutArtifactResponse {
+            artifact: meta,
+            deploy,
+        }),
+    )
+        .into_response()
+}
+
+/// Off the request path: copy an artifact to S3, then prune old ones.
+fn spawn_artifact_upkeep(
+    pool: sqlx::Pool<sqlx::Sqlite>,
+    docker: bollard::Docker,
+    app_name: String,
+    sha: String,
+) {
+    tokio::spawn(async move {
+        if let Err(e) = crate::artifacts::upload_to_s3(&pool, &app_name, &sha).await {
+            tracing::warn!("artifact {app_name}@{sha}: S3 upload failed: {e:#}");
+        }
+        if let Err(e) = crate::artifacts::prune_local(&pool, &docker, &app_name).await {
+            tracing::warn!("artifact {app_name}: local prune failed: {e:#}");
+        }
+    });
 }
 
 #[derive(Deserialize, Default)]
@@ -848,7 +926,9 @@ async fn mint_ship_token(
     };
     match db::app::get_by_name(&pool, &name).await {
         Ok(Some(_)) => {}
-        Ok(None) => return (StatusCode::NOT_FOUND, format!("App '{name}' not found")).into_response(),
+        Ok(None) => {
+            return (StatusCode::NOT_FOUND, format!("App '{name}' not found")).into_response();
+        }
         Err(e) => return internal(e).into_response(),
     }
     let hours = body
@@ -867,18 +947,26 @@ async fn mint_ship_token(
         token: crate::ship_token::mint(&secret, &name, expires),
         app: name,
         expires_at,
-        server_url: config.domain.as_ref().map(|d| format!("https://{}.{}", config.admin_label(), d)),
+        server_url: config
+            .domain
+            .as_ref()
+            .map(|d| format!("https://{}.{}", config.admin_label(), d)),
     })
     .into_response()
 }
 
 /// `GET /api/apps/:name/artifacts`: artifacts stored on this server,
 /// newest first.
-async fn list_artifacts(State(state): State<Arc<RwLock<AppState>>>, Path(name): Path<String>) -> impl IntoResponse {
+async fn list_artifacts(
+    State(state): State<Arc<RwLock<AppState>>>,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
     let pool = state.read().await.db_pool.clone();
     match db::app::get_by_name(&pool, &name).await {
         Ok(Some(_)) => {}
-        Ok(None) => return (StatusCode::NOT_FOUND, format!("App '{name}' not found")).into_response(),
+        Ok(None) => {
+            return (StatusCode::NOT_FOUND, format!("App '{name}' not found")).into_response();
+        }
         Err(e) => return internal(e).into_response(),
     }
     match crate::artifacts::list_local(&name).await {
@@ -924,7 +1012,10 @@ async fn storage_for_request(
         Ok(None) => return Err(unauthorized()),
         Err(e) => {
             tracing::error!("storage auth failed: {e:#}");
-            return Err(storage_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"));
+            return Err(storage_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal error",
+            ));
         }
     };
     match db_system_config::get_s3_config(&pool).await {
@@ -935,7 +1026,10 @@ async fn storage_for_request(
         )),
         Err(e) => {
             tracing::error!("failed to load S3 config: {e:#}");
-            Err(storage_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"))
+            Err(storage_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal error",
+            ))
         }
     }
 }
@@ -1037,7 +1131,10 @@ async fn storage_put(
         return storage_error(StatusCode::BAD_REQUEST, msg);
     }
     let size = body.len();
-    match storage.put(&key, body, request_content_type(&headers)).await {
+    match storage
+        .put(&key, body, request_content_type(&headers))
+        .await
+    {
         Ok(()) => Json(serde_json::json!({ "key": key, "size": size })).into_response(),
         Err(e) => storage_backend_error(e),
     }
@@ -1062,7 +1159,11 @@ async fn storage_get(
             let content_type = obj
                 .content_type
                 .unwrap_or_else(|| "application/octet-stream".to_string());
-            ([(axum::http::header::CONTENT_TYPE, content_type)], obj.bytes).into_response()
+            (
+                [(axum::http::header::CONTENT_TYPE, content_type)],
+                obj.bytes,
+            )
+                .into_response()
         }
         Ok(None) => storage_error(StatusCode::NOT_FOUND, "not found"),
         Err(e) => storage_backend_error(e),
@@ -1114,7 +1215,16 @@ mod tests {
         for ok in ["myapp", "my-app", "app2", "a", &"a".repeat(63)] {
             assert!(validate_new_app_name(ok, "admin").is_ok(), "{ok}");
         }
-        for bad in ["", "MyApp", "my_app", "my.app", "-app", "app-", "my app", &"a".repeat(64)] {
+        for bad in [
+            "",
+            "MyApp",
+            "my_app",
+            "my.app",
+            "-app",
+            "app-",
+            "my app",
+            &"a".repeat(64),
+        ] {
             assert!(validate_new_app_name(bad, "admin").is_err(), "{bad}");
         }
         assert!(validate_new_app_name("admin", "admin").is_err());
@@ -1280,7 +1390,10 @@ async fn register_app(
 
     if let Some(existing) = existing {
         if !rotate_token {
-            return Err((StatusCode::CONFLICT, format!("App '{}' already exists", name)));
+            return Err((
+                StatusCode::CONFLICT,
+                format!("App '{}' already exists", name),
+            ));
         }
 
         // Order matters: persist the repo (full-row save) BEFORE minting the
@@ -1345,7 +1458,11 @@ async fn register_app(
     let token = crate::auth::generate_token();
     let hash = crate::auth::hash_token(&token);
     if let Err(e) = db::app::set_deploy_token_hash(pool, &app.id, &hash).await {
-        tracing::error!("App '{}' created but failed to set deploy token: {}", app.name, e);
+        tracing::error!(
+            "App '{}' created but failed to set deploy token: {}",
+            app.name,
+            e
+        );
         return Err(internal(e));
     }
 
@@ -1531,9 +1648,7 @@ async fn launch_app(
                 check.full_name, check.default_branch
             ));
         }
-        if check.private
-            && matches!(db_system_config::get_ghcr_token(&pool).await, Ok(None))
-        {
+        if check.private && matches!(db_system_config::get_ghcr_token(&pool).await, Ok(None)) {
             warnings.push(
                 "The repo is private, so its image on ghcr.io will be too, and no GHCR read \
                  token is configured: the server won't be able to pull it. Add one under \
@@ -1607,7 +1722,10 @@ async fn launch_app(
                     response.commit_sha = sha;
                 }
                 Err(e) => {
-                    tracing::warn!("app '{}' created but GitHub setup failed: {e:#}", created.name);
+                    tracing::warn!(
+                        "app '{}' created but GitHub setup failed: {e:#}",
+                        created.name
+                    );
                     response.github_error = Some(format!("{e:#}"));
                     response.deploy_token = Some(created.deploy_token);
                     response.workflow = Some(workflow);
@@ -1674,28 +1792,30 @@ async fn get_env(
     let pool = state.read().await.db_pool.clone();
 
     match db::app::get_by_name(&pool, &name).await {
-        Ok(Some(app)) => {
-            match env_var::get_by_app(&pool, &app.id).await {
-                Ok(env_vars) => {
-                    let response: Vec<EnvVarResponse> = env_vars
-                        .iter()
-                        .map(|ev| EnvVarResponse {
-                            key: ev.key.clone(),
-                            value: ev.value.clone(),
-                        })
-                        .collect();
-                    Json(response).into_response()
-                }
-                Err(e) => {
-                    tracing::error!("Failed to get environment variables for app '{}': {}", name, e);
-                    (
-                        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Failed to get environment variables: {}", e),
-                    )
-                        .into_response()
-                }
+        Ok(Some(app)) => match env_var::get_by_app(&pool, &app.id).await {
+            Ok(env_vars) => {
+                let response: Vec<EnvVarResponse> = env_vars
+                    .iter()
+                    .map(|ev| EnvVarResponse {
+                        key: ev.key.clone(),
+                        value: ev.value.clone(),
+                    })
+                    .collect();
+                Json(response).into_response()
             }
-        }
+            Err(e) => {
+                tracing::error!(
+                    "Failed to get environment variables for app '{}': {}",
+                    name,
+                    e
+                );
+                (
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("Failed to get environment variables: {}", e),
+                )
+                    .into_response()
+            }
+        },
         Ok(None) => (
             axum::http::StatusCode::NOT_FOUND,
             format!("App '{}' not found", name),
@@ -1740,7 +1860,12 @@ async fn set_env(
             (axum::http::StatusCode::BAD_REQUEST, e.to_string()).into_response()
         }
         Err(e) => {
-            tracing::error!("Failed to set environment variable '{}' for app '{}': {}", payload.key, name, e);
+            tracing::error!(
+                "Failed to set environment variable '{}' for app '{}': {}",
+                payload.key,
+                name,
+                e
+            );
             (
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Failed to set environment variable: {}", e),
@@ -1808,7 +1933,12 @@ async fn add_domain(
             (axum::http::StatusCode::BAD_REQUEST, e.to_string()).into_response()
         }
         Err(e) => {
-            tracing::error!("Failed to add domain '{}' to app '{}': {}", payload.domain, name, e);
+            tracing::error!(
+                "Failed to add domain '{}' to app '{}': {}",
+                payload.domain,
+                name,
+                e
+            );
             (
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Failed to add domain: {}", e),
@@ -1844,7 +1974,12 @@ async fn remove_domain(
             (axum::http::StatusCode::NOT_FOUND, e.to_string()).into_response()
         }
         Err(e) => {
-            tracing::error!("Failed to remove domain '{}' from app '{}': {}", payload.domain, name, e);
+            tracing::error!(
+                "Failed to remove domain '{}' from app '{}': {}",
+                payload.domain,
+                name,
+                e
+            );
             (
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Failed to remove domain: {}", e),
@@ -2138,7 +2273,10 @@ async fn get_server_health(State(state): State<Arc<RwLock<AppState>>>) -> impl I
         host_error,
         served_hosts,
         s3_configured: matches!(db_system_config::get_s3_config(&pool).await, Ok(Some(_))),
-        last_backup_date: db_system_config::get_last_backup_date(&pool).await.ok().flatten(),
+        last_backup_date: db_system_config::get_last_backup_date(&pool)
+            .await
+            .ok()
+            .flatten(),
         last_backup_failures,
         apps: app_facts,
         published_ports,
@@ -2383,7 +2521,8 @@ async fn get_github_config(State(state): State<Arc<RwLock<AppState>>>) -> impl I
     let pool = state.read().await.db_pool.clone();
     match db_system_config::get_github_token(&pool).await {
         Ok(Some(token)) => {
-            let (login, scopes, error) = match crate::github::actions::token_identity(&token).await {
+            let (login, scopes, error) = match crate::github::actions::token_identity(&token).await
+            {
                 Ok(i) => (Some(i.login), i.scopes, None),
                 Err(e) => (None, None, Some(format!("{e:#}"))),
             };
@@ -2518,7 +2657,9 @@ async fn list_app_backups(
     let pool = state.read().await.db_pool.clone();
     match db::app::get_by_name(&pool, &name).await {
         Ok(Some(_)) => {}
-        Ok(None) => return (StatusCode::NOT_FOUND, format!("app '{name}' not found")).into_response(),
+        Ok(None) => {
+            return (StatusCode::NOT_FOUND, format!("app '{name}' not found")).into_response();
+        }
         Err(e) => return internal(e).into_response(),
     }
     match crate::backup::list_app_backups(&pool, &name).await {
@@ -2627,7 +2768,7 @@ mod storage_api_tests {
     use crate::db::test::get_test_pool;
     use crate::models::App;
     use axum::body::Body;
-    use axum::http::{header, Method, Request};
+    use axum::http::{Method, Request, header};
     use tower::ServiceExt;
 
     async fn test_state() -> Arc<RwLock<AppState>> {
@@ -2659,7 +2800,10 @@ mod storage_api_tests {
             .await
             .unwrap();
         let status = resp.status();
-        (status, hyper::body::to_bytes(resp.into_body()).await.unwrap())
+        (
+            status,
+            hyper::body::to_bytes(resp.into_body()).await.unwrap(),
+        )
     }
 
     async fn app_and_token(state: &Arc<RwLock<AppState>>, name: &str) -> (App, String) {
@@ -2701,13 +2845,21 @@ mod storage_api_tests {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{msg}");
 
         // No server-side GitHub token: refused, and no app row left behind.
-        let (s, msg) = post_launch(&state, launch_body("newapp", "https://github.com/dan/app")).await;
+        let (s, msg) =
+            post_launch(&state, launch_body("newapp", "https://github.com/dan/app")).await;
         assert_eq!(s, StatusCode::PRECONDITION_FAILED, "{msg}");
         assert!(msg.contains("GitHub token"), "{msg}");
-        assert!(db::app::get_by_name(&pool, "newapp").await.unwrap().is_none());
+        assert!(
+            db::app::get_by_name(&pool, "newapp")
+                .await
+                .unwrap()
+                .is_none()
+        );
 
         // An existing name is a conflict unless re-linking.
-        db::app::save(&pool, &App::new("taken").unwrap()).await.unwrap();
+        db::app::save(&pool, &App::new("taken").unwrap())
+            .await
+            .unwrap();
         let (s, msg) = post_launch(&state, launch_body("taken", "dan/app")).await;
         assert_eq!(s, StatusCode::CONFLICT, "{msg}");
     }
@@ -2715,10 +2867,16 @@ mod storage_api_tests {
     #[test]
     fn github_scope_check() {
         let scopes = |v: &[&str]| Some(v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert!(missing_github_scopes(&None).is_empty(), "fine-grained tokens pass");
+        assert!(
+            missing_github_scopes(&None).is_empty(),
+            "fine-grained tokens pass"
+        );
         assert!(missing_github_scopes(&scopes(&["repo", "workflow", "read:packages"])).is_empty());
         assert_eq!(missing_github_scopes(&scopes(&["repo"])), vec!["workflow"]);
-        assert_eq!(missing_github_scopes(&scopes(&[])), vec!["repo", "workflow"]);
+        assert_eq!(
+            missing_github_scopes(&scopes(&[])),
+            vec!["repo", "workflow"]
+        );
     }
 
     #[tokio::test]
@@ -2729,17 +2887,38 @@ mod storage_api_tests {
         let (s, _) = send(&state, Method::GET, "/storage/objects", None, Body::empty()).await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
         // The admin token is not a storage token.
-        let (s, _) = send(&state, Method::GET, "/storage/objects", Some("admin"), Body::empty()).await;
+        let (s, _) = send(
+            &state,
+            Method::GET,
+            "/storage/objects",
+            Some("admin"),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
         // A token minted with a different secret is rejected.
         let forged = crate::storage::mint_token("not-the-secret", &app.id);
-        let (s, _) = send(&state, Method::GET, "/storage/objects", Some(&forged), Body::empty()).await;
+        let (s, _) = send(
+            &state,
+            Method::GET,
+            "/storage/objects",
+            Some(&forged),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
 
         // A deleted app's token stops working.
         let pool = state.read().await.db_pool.clone();
         db::app::delete_by_app_id(&pool, &app.id).await.unwrap();
-        let (s, _) = send(&state, Method::GET, "/storage/objects", Some(&token), Body::empty()).await;
+        let (s, _) = send(
+            &state,
+            Method::GET,
+            "/storage/objects",
+            Some(&token),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
     }
 
@@ -2747,7 +2926,14 @@ mod storage_api_tests {
     async fn storage_is_unavailable_without_s3_config() {
         let state = test_state().await;
         let (_, token) = app_and_token(&state, "store-nos3").await;
-        let (s, _) = send(&state, Method::GET, "/storage/objects", Some(&token), Body::empty()).await;
+        let (s, _) = send(
+            &state,
+            Method::GET,
+            "/storage/objects",
+            Some(&token),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
     }
 
@@ -2765,12 +2951,25 @@ mod storage_api_tests {
         let endpoint = match std::env::var("LITEHOUSE_TEST_S3_ENDPOINT") {
             Ok(e) => e,
             Err(_) => {
-                let _ = std::process::Command::new("docker").args(["rm", "-f", minio_container]).output();
+                let _ = std::process::Command::new("docker")
+                    .args(["rm", "-f", minio_container])
+                    .output();
                 let status = std::process::Command::new("docker")
                     .args([
-                        "run", "-d", "--rm", "--name", minio_container, "-p", "19001:9000",
-                        "-e", "MINIO_ROOT_USER=minioadmin", "-e", "MINIO_ROOT_PASSWORD=minioadmin",
-                        "minio/minio", "server", "/data",
+                        "run",
+                        "-d",
+                        "--rm",
+                        "--name",
+                        minio_container,
+                        "-p",
+                        "19001:9000",
+                        "-e",
+                        "MINIO_ROOT_USER=minioadmin",
+                        "-e",
+                        "MINIO_ROOT_PASSWORD=minioadmin",
+                        "minio/minio",
+                        "server",
+                        "/data",
                     ])
                     .status()
                     .expect("start minio");
@@ -2796,7 +2995,11 @@ mod storage_api_tests {
             path_prefix: Some("lh".to_string()),
         };
         let client = crate::backup::s3_client(&s3_config);
-        let _ = client.create_bucket().bucket(&s3_config.bucket).send().await;
+        let _ = client
+            .create_bucket()
+            .bucket(&s3_config.bucket)
+            .send()
+            .await;
         db_system_config::save_s3_config(&pool, &SystemConfig::new_s3_config(&s3_config))
             .await
             .unwrap();
@@ -2814,16 +3017,35 @@ mod storage_api_tests {
         )
         .await;
         assert_eq!(s, StatusCode::OK);
-        let (s, body) =
-            send(&state, Method::GET, "/storage/objects/avatars/1.txt", Some(&token_a), Body::empty()).await;
+        let (s, body) = send(
+            &state,
+            Method::GET,
+            "/storage/objects/avatars/1.txt",
+            Some(&token_a),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::OK);
         assert_eq!(&body[..], b"hello from a");
 
         // App B can't see A's object.
-        let (s, _) =
-            send(&state, Method::GET, "/storage/objects/avatars/1.txt", Some(&token_b), Body::empty()).await;
+        let (s, _) = send(
+            &state,
+            Method::GET,
+            "/storage/objects/avatars/1.txt",
+            Some(&token_b),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
-        let (_, body) = send(&state, Method::GET, "/storage/objects", Some(&token_b), Body::empty()).await;
+        let (_, body) = send(
+            &state,
+            Method::GET,
+            "/storage/objects",
+            Some(&token_b),
+            Body::empty(),
+        )
+        .await;
         let listed: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(listed["objects"].as_array().unwrap().len(), 0);
 
@@ -2849,8 +3071,14 @@ mod storage_api_tests {
         assert_eq!(keys, vec!["lh/storage/store-a/avatars/1.txt"]);
 
         // Listing returns app-relative keys, filtered by prefix.
-        let (_, body) =
-            send(&state, Method::GET, "/storage/objects?prefix=avatars/", Some(&token_a), Body::empty()).await;
+        let (_, body) = send(
+            &state,
+            Method::GET,
+            "/storage/objects?prefix=avatars/",
+            Some(&token_a),
+            Body::empty(),
+        )
+        .await;
         let listed: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(listed["objects"][0]["key"], "avatars/1.txt");
         assert_eq!(listed["objects"][0]["size"], 12);
@@ -2875,7 +3103,11 @@ mod storage_api_tests {
             .send()
             .await
             .unwrap();
-        assert!(put.status().is_success(), "presigned PUT failed: {}", put.status());
+        assert!(
+            put.status().is_success(),
+            "presigned PUT failed: {}",
+            put.status()
+        );
 
         let (_, body) = send(
             &state,
@@ -2886,7 +3118,11 @@ mod storage_api_tests {
         )
         .await;
         let presigned: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        let got = http.get(presigned["url"].as_str().unwrap()).send().await.unwrap();
+        let got = http
+            .get(presigned["url"].as_str().unwrap())
+            .send()
+            .await
+            .unwrap();
         assert_eq!(got.text().await.unwrap(), "presigned body");
 
         // Out-of-range expiry is rejected.
@@ -2902,15 +3138,28 @@ mod storage_api_tests {
 
         // Delete is idempotent.
         for _ in 0..2 {
-            let (s, _) =
-                send(&state, Method::DELETE, "/storage/objects/avatars/1.txt", Some(&token_a), Body::empty())
-                    .await;
+            let (s, _) = send(
+                &state,
+                Method::DELETE,
+                "/storage/objects/avatars/1.txt",
+                Some(&token_a),
+                Body::empty(),
+            )
+            .await;
             assert_eq!(s, StatusCode::NO_CONTENT);
         }
-        let (s, _) =
-            send(&state, Method::GET, "/storage/objects/avatars/1.txt", Some(&token_a), Body::empty()).await;
+        let (s, _) = send(
+            &state,
+            Method::GET,
+            "/storage/objects/avatars/1.txt",
+            Some(&token_a),
+            Body::empty(),
+        )
+        .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
 
-        let _ = std::process::Command::new("docker").args(["rm", "-f", minio_container]).output();
+        let _ = std::process::Command::new("docker")
+            .args(["rm", "-f", minio_container])
+            .output();
     }
 }

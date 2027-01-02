@@ -10,9 +10,9 @@
 //! the host, so this works on servers that predate it.
 
 use anyhow::{Context, Result};
+use bollard::Docker;
 use bollard::container::{Config, CreateContainerOptions, RemoveContainerOptions};
 use bollard::models::HostConfig;
-use bollard::Docker;
 use tracing::warn;
 
 /// Name of the helper container. Fixed, so two quick taps can't start two.

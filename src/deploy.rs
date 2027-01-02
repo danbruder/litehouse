@@ -101,7 +101,12 @@ async fn do_deploy(
 ) -> Result<()> {
     let ghcr_token = db::system_config::get_ghcr_token(pool).await?;
     if crate::artifacts::parse_image_tag(image).is_some() {
-        db::deploy::append_log(pool, deploy_id, &format!("Building image {image} from its artifact")).await?;
+        db::deploy::append_log(
+            pool,
+            deploy_id,
+            &format!("Building image {image} from its artifact"),
+        )
+        .await?;
         crate::artifacts::ensure_image(pool, docker_conn, image, None).await?;
         db::deploy::append_log(pool, deploy_id, "Image ready").await?;
     } else {
@@ -138,8 +143,7 @@ async fn do_deploy(
     // perfectly good container replacement look like a broken deploy.
     db::deploy::append_log(pool, deploy_id, "Syncing Caddy configuration").await?;
     if let Err(e) = caddy::sync_configuration(docker_conn, pool).await {
-        let message =
-            format!("Caddy sync failed (container is up, routing may be stale): {e:#}");
+        let message = format!("Caddy sync failed (container is up, routing may be stale): {e:#}");
         db::deploy::append_log(pool, deploy_id, &message).await?;
         tracing::warn!("{} (app '{}')", message, app.name);
     }
@@ -178,7 +182,10 @@ mod tests {
     fn image_matches_repo_accepts_own_namespace() {
         let repo = Some("danbruder/hello");
         assert!(image_matches_repo("ghcr.io/danbruder/hello:latest", repo));
-        assert!(image_matches_repo("ghcr.io/danbruder/hello:abc123sha", repo));
+        assert!(image_matches_repo(
+            "ghcr.io/danbruder/hello:abc123sha",
+            repo
+        ));
         assert!(image_matches_repo(
             "ghcr.io/danbruder/hello@sha256:deadbeef",
             repo
@@ -203,7 +210,10 @@ mod tests {
         assert!(!image_matches_repo("ghcr.io/attacker/evil:latest", repo));
         assert!(!image_matches_repo("docker.io/library/nginx:latest", repo));
         // Prefix-confusion: a repo that merely starts with ours.
-        assert!(!image_matches_repo("ghcr.io/danbruder/hello-evil:latest", repo));
+        assert!(!image_matches_repo(
+            "ghcr.io/danbruder/hello-evil:latest",
+            repo
+        ));
         assert!(!image_matches_repo("ghcr.io/danbruder/helloworld", repo));
         // Registry-host confusion.
         assert!(!image_matches_repo(
@@ -215,7 +225,10 @@ mod tests {
     #[test]
     fn image_matches_repo_rejects_missing_repo() {
         assert!(!image_matches_repo("ghcr.io/danbruder/hello:latest", None));
-        assert!(!image_matches_repo("ghcr.io/danbruder/hello:latest", Some("")));
+        assert!(!image_matches_repo(
+            "ghcr.io/danbruder/hello:latest",
+            Some("")
+        ));
     }
 }
 
@@ -252,29 +265,61 @@ mod integration_tests {
             .await
             .expect("create app volume");
 
-        let deploy = deploy_app(&pool, &docker_conn, app_name, "nginx:alpine", Some("abc123"))
+        let deploy = deploy_app(
+            &pool,
+            &docker_conn,
+            app_name,
+            "nginx:alpine",
+            Some("abc123"),
+        )
+        .await
+        .expect("deploy_app should not hard-error");
+
+        assert_eq!(
+            deploy.status, "succeeded",
+            "deploy error: {:?}",
+            deploy.error
+        );
+
+        let updated = db::app::get_by_name(&pool, app_name)
             .await
-            .expect("deploy_app should not hard-error");
-
-        assert_eq!(deploy.status, "succeeded", "deploy error: {:?}", deploy.error);
-
-        let updated = db::app::get_by_name(&pool, app_name).await.unwrap().unwrap();
+            .unwrap()
+            .unwrap();
         assert_eq!(updated.image.as_deref(), Some("nginx:alpine"));
         assert_eq!(updated.exposed_port.as_deref(), Some("80"));
         assert!(updated.is_running());
 
         let state = std::process::Command::new("docker")
-            .args(["ps", "--filter", &format!("name={container_name}"), "--format", "{{.State}}"])
+            .args([
+                "ps",
+                "--filter",
+                &format!("name={container_name}"),
+                "--format",
+                "{{.State}}",
+            ])
             .output()
             .unwrap();
         let state = String::from_utf8_lossy(&state.stdout);
-        assert!(state.trim() == "running", "container should be running, got: {state}");
+        assert!(
+            state.trim() == "running",
+            "container should be running, got: {state}"
+        );
 
         // Redeploy with the same image to exercise the replace-existing-container path.
-        let second = deploy_app(&pool, &docker_conn, app_name, "nginx:alpine", Some("def456"))
-            .await
-            .expect("redeploy should not hard-error");
-        assert_eq!(second.status, "succeeded", "redeploy error: {:?}", second.error);
+        let second = deploy_app(
+            &pool,
+            &docker_conn,
+            app_name,
+            "nginx:alpine",
+            Some("def456"),
+        )
+        .await
+        .expect("redeploy should not hard-error");
+        assert_eq!(
+            second.status, "succeeded",
+            "redeploy error: {:?}",
+            second.error
+        );
 
         let deploys = db::deploy::list_for_app(&pool, &app.id, 10).await.unwrap();
         assert_eq!(deploys.len(), 2);

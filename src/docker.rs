@@ -1,7 +1,7 @@
 use crate::models::{App, EnvVar};
+use bollard::Docker;
 use bollard::auth::DockerCredentials;
 use bollard::image::CreateImageOptions;
-use bollard::Docker;
 use futures_util::StreamExt;
 use std::pin::Pin;
 use tracing::{info, instrument};
@@ -112,11 +112,7 @@ fn udp_port_bindings<'a>(
         })
         .collect();
 
-    if map.is_empty() {
-        None
-    } else {
-        Some(map)
-    }
+    if map.is_empty() { None } else { Some(map) }
 }
 
 /// Env var an app can set (via `lh env`) to open raw TCP ports on the host,
@@ -135,11 +131,9 @@ const RESERVED_TCP_PORTS: [u16; 7] = [22, 80, 443, 2019, 3030, 9090, 9443];
 pub fn parse_publish_tcp_ports(value: &str) -> std::result::Result<Vec<u16>, String> {
     let mut ports = Vec::new();
     for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let port = part
-            .parse::<u16>()
-            .ok()
-            .filter(|p| *p > 0)
-            .ok_or_else(|| format!("'{part}' is not a TCP port (use e.g. \"7881\" or \"7881,7882\")"))?;
+        let port = part.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| {
+            format!("'{part}' is not a TCP port (use e.g. \"7881\" or \"7881,7882\")")
+        })?;
         if RESERVED_TCP_PORTS.contains(&port) {
             return Err(format!("TCP port {port} is reserved by the server"));
         }
@@ -176,7 +170,9 @@ pub async fn run(
 ) -> Result<()> {
     // Validate input parameters
     if name.trim().is_empty() {
-        return Err(DockerError::BuildError("App name cannot be empty".to_string()));
+        return Err(DockerError::BuildError(
+            "App name cannot be empty".to_string(),
+        ));
     }
 
     info!("Running app: {}", name);
@@ -277,10 +273,11 @@ pub async fn run(
     port_bindings.extend(tcp_port_bindings(&tcp_ports));
     // Docker only publishes ports the container exposes, and the image may
     // not EXPOSE the TCP ones.
-    let exposed_ports: std::collections::HashMap<String, std::collections::HashMap<(), ()>> = port_bindings
-        .keys()
-        .map(|port| (port.clone(), Default::default()))
-        .collect();
+    let exposed_ports: std::collections::HashMap<String, std::collections::HashMap<(), ()>> =
+        port_bindings
+            .keys()
+            .map(|port| (port.clone(), Default::default()))
+            .collect();
 
     // Configure volume binds, restart policy, and network mode
     let host_config = {
@@ -425,7 +422,10 @@ pub async fn enforce_desired_state(
                 },
             )
             .await?;
-        info!("Updated restart policy of '{}' to unless-stopped", container_name);
+        info!(
+            "Updated restart policy of '{}' to unless-stopped",
+            container_name
+        );
         fix.restart_policy_updated = true;
     }
 
@@ -435,7 +435,10 @@ pub async fn enforce_desired_state(
         .is_some_and(|s| s.as_ref().eq_ignore_ascii_case("running"));
     if desired_stopped && running {
         docker.stop_container(&container_name, None).await?;
-        info!("Stopped '{}': the app is stopped in litehouse", container_name);
+        info!(
+            "Stopped '{}': the app is stopped in litehouse",
+            container_name
+        );
         fix.stopped = true;
     }
 
@@ -511,7 +514,7 @@ pub async fn logs_stream(
         follow,
         ..Default::default()
     };
-    
+
     // Set tail if lines > 0 (tail expects a String, not Option<String>)
     if lines > 0 {
         logs_opts.tail = lines.to_string();
@@ -521,22 +524,20 @@ pub async fn logs_stream(
     let logs_stream = docker.logs::<String>(&container_name, Some(logs_opts));
 
     // Map the stream to extract log messages
-    let mapped_stream = logs_stream.map(|result| {
-        match result {
-            Ok(log_result) => {
-                let log_string = match log_result {
-                    bollard::container::LogOutput::StdOut { message } => {
-                        String::from_utf8_lossy(&message).to_string()
-                    }
-                    bollard::container::LogOutput::StdErr { message } => {
-                        String::from_utf8_lossy(&message).to_string()
-                    }
-                    _ => String::new(),
-                };
-                Ok(log_string)
-            }
-            Err(e) => Err(DockerError::BollardError(e)),
+    let mapped_stream = logs_stream.map(|result| match result {
+        Ok(log_result) => {
+            let log_string = match log_result {
+                bollard::container::LogOutput::StdOut { message } => {
+                    String::from_utf8_lossy(&message).to_string()
+                }
+                bollard::container::LogOutput::StdErr { message } => {
+                    String::from_utf8_lossy(&message).to_string()
+                }
+                _ => String::new(),
+            };
+            Ok(log_string)
         }
+        Err(e) => Err(DockerError::BollardError(e)),
     });
 
     Ok(Box::pin(mapped_stream))
@@ -561,41 +562,43 @@ pub async fn stop(app: &App) -> Result<()> {
 
     for container in all_containers {
         if let Some(names) = &container.names
-            && names.iter().any(|name| name.contains(&container_name)) {
-                info!(
-                    "Stopping container: {}",
-                    container.id.as_ref().unwrap_or(&"unknown".to_string())
-                );
+            && names.iter().any(|name| name.contains(&container_name))
+        {
+            info!(
+                "Stopping container: {}",
+                container.id.as_ref().unwrap_or(&"unknown".to_string())
+            );
 
-                if let Some(id) = &container.id {
-                    // Check if the container is already stopped
-                    if let Some(state) = &container.state
-                        && (state == "exited" || state == "stopped") {
+            if let Some(id) = &container.id {
+                // Check if the container is already stopped
+                if let Some(state) = &container.state
+                    && (state == "exited" || state == "stopped")
+                {
+                    info!(
+                        "Container {} is already {} (ID: {})",
+                        container_name, state, id
+                    );
+                    continue;
+                }
+
+                match docker.stop_container(id, None).await {
+                    Ok(_) => {
+                        info!("Successfully stopped container: {}", id);
+                    }
+                    Err(e) => {
+                        // If the container is already stopped, that's fine
+                        if e.to_string().contains("304") {
                             info!(
-                                "Container {} is already {} (ID: {})",
-                                container_name, state, id
+                                "Container {} was already stopped (ID: {})",
+                                container_name, id
                             );
-                            continue;
-                        }
-
-                    match docker.stop_container(id, None).await {
-                        Ok(_) => {
-                            info!("Successfully stopped container: {}", id);
-                        }
-                        Err(e) => {
-                            // If the container is already stopped, that's fine
-                            if e.to_string().contains("304") {
-                                info!(
-                                    "Container {} was already stopped (ID: {})",
-                                    container_name, id
-                                );
-                            } else {
-                                return Err(e.into());
-                            }
+                        } else {
+                            return Err(e.into());
                         }
                     }
                 }
             }
+        }
     }
 
     Ok(())
@@ -633,12 +636,9 @@ pub async fn image_exists(tag: &str) -> Result<bool> {
         .await
         .map_err(|e| DockerError::ListImagesError(e.to_string()))?;
 
-    Ok(images.iter().any(|image| {
-        image
-            .repo_tags
-            .iter()
-            .any(|t| t == tag)
-    }))
+    Ok(images
+        .iter()
+        .any(|image| image.repo_tags.iter().any(|t| t == tag)))
 }
 
 /// Pull an image. For ghcr.io private images pass a GitHub token with read:packages.
@@ -649,8 +649,10 @@ pub async fn pull(docker: &Docker, image: &str, registry_token: Option<&str>) ->
         password: Some(token.to_string()),
         ..Default::default()
     });
+    let (from_image, tag) = split_image_ref(image);
     let options = CreateImageOptions {
-        from_image: image,
+        from_image,
+        tag,
         ..Default::default()
     };
     let mut stream = docker.create_image(Some(options), None, credentials);
@@ -658,6 +660,22 @@ pub async fn pull(docker: &Docker, image: &str, registry_token: Option<&str>) ->
         progress.map_err(|e| DockerError::PullError(format!("pull {image} failed: {e}")))?;
     }
     Ok(())
+}
+
+/// Split an image reference into the `fromImage` and `tag` the pull API
+/// takes. A reference with no tag gets `latest`: given an empty tag, Docker
+/// pulls *every* tag of the repository (for `gcr.io/distroless/cc-debian12`,
+/// hundreds of them, which hung the first artifact deploy). A digest
+/// reference (`name@sha256:...`) goes through whole, with no tag.
+pub fn split_image_ref(image: &str) -> (&str, &str) {
+    if image.contains('@') {
+        return (image, "");
+    }
+    let last_slash = image.rfind('/').map_or(0, |i| i + 1);
+    match image[last_slash..].rfind(':') {
+        Some(i) => (&image[..last_slash + i], &image[last_slash + i + 1..]),
+        None => (image, "latest"),
+    }
 }
 
 /// Normalise a Docker/Go architecture name (`uname -m` spellings included)
@@ -722,7 +740,10 @@ pub async fn stop_and_remove_container(docker: &Docker, app_name: &str) -> Resul
             // 404 = no such container, 304 = already stopped. Both fine here.
             let msg = e.to_string();
             if msg.contains("404") || msg.contains("304") {
-                info!("Container '{}' not running or absent: {}", container_name, msg);
+                info!(
+                    "Container '{}' not running or absent: {}",
+                    container_name, msg
+                );
             } else {
                 return Err(e.into());
             }
@@ -904,6 +925,27 @@ pub(crate) mod test_helpers {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn split_image_ref_defaults_to_latest() {
+        assert_eq!(
+            split_image_ref("gcr.io/distroless/cc-debian12"),
+            ("gcr.io/distroless/cc-debian12", "latest")
+        );
+        assert_eq!(split_image_ref("alpine:3.24"), ("alpine", "3.24"));
+        assert_eq!(
+            split_image_ref("localhost:5000/app"),
+            ("localhost:5000/app", "latest")
+        );
+        assert_eq!(
+            split_image_ref("localhost:5000/app:v1"),
+            ("localhost:5000/app", "v1")
+        );
+        assert_eq!(
+            split_image_ref("ghcr.io/o/a@sha256:abc"),
+            ("ghcr.io/o/a@sha256:abc", "")
+        );
+    }
     use super::test_helpers::{cleanup_container, is_container_started};
     use super::*;
     use anyhow::Result;
@@ -922,7 +964,10 @@ mod tests {
         let _ = cleanup_container(&name);
         docker
             .create_container(
-                Some(bollard::container::CreateContainerOptions { name: name.clone(), ..Default::default() }),
+                Some(bollard::container::CreateContainerOptions {
+                    name: name.clone(),
+                    ..Default::default()
+                }),
                 bollard::container::Config {
                     image: Some("alpine:3".to_string()),
                     cmd: Some(vec!["sleep".to_string(), "300".to_string()]),
@@ -942,25 +987,48 @@ mod tests {
 
         // Desired running: only the policy changes.
         let fix = enforce_desired_state(&docker, app, false).await.unwrap();
-        assert_eq!(fix, DesiredStateFix { restart_policy_updated: true, stopped: false });
-        assert_eq!(super::test_helpers::get_container_state(&name).unwrap(), "running");
+        assert_eq!(
+            fix,
+            DesiredStateFix {
+                restart_policy_updated: true,
+                stopped: false
+            }
+        );
+        assert_eq!(
+            super::test_helpers::get_container_state(&name).unwrap(),
+            "running"
+        );
 
         // Desired stopped: the running container is stopped.
         let fix = enforce_desired_state(&docker, app, true).await.unwrap();
-        assert_eq!(fix, DesiredStateFix { restart_policy_updated: false, stopped: true });
+        assert_eq!(
+            fix,
+            DesiredStateFix {
+                restart_policy_updated: false,
+                stopped: true
+            }
+        );
         let inspect = docker.inspect_container(&name, None).await.unwrap();
         assert_eq!(
-            inspect.host_config.and_then(|h| h.restart_policy).and_then(|p| p.name),
+            inspect
+                .host_config
+                .and_then(|h| h.restart_policy)
+                .and_then(|p| p.name),
             Some(RestartPolicyNameEnum::UNLESS_STOPPED)
         );
-        assert_eq!(super::test_helpers::get_container_state(&name).unwrap(), "exited");
+        assert_eq!(
+            super::test_helpers::get_container_state(&name).unwrap(),
+            "exited"
+        );
 
         // Idempotent.
         let fix = enforce_desired_state(&docker, app, true).await.unwrap();
         assert_eq!(fix, DesiredStateFix::default());
 
         // Missing container is fine.
-        let fix = enforce_desired_state(&docker, "desired-state-absent", true).await.unwrap();
+        let fix = enforce_desired_state(&docker, "desired-state-absent", true)
+            .await
+            .unwrap();
         assert_eq!(fix, DesiredStateFix::default());
 
         cleanup_container(&name).unwrap();
@@ -987,9 +1055,11 @@ mod tests {
 
     #[test]
     fn pick_http_port_prefers_tcp_over_udp() {
-        let ports = ["4000/tcp".to_string(),
+        let ports = [
+            "4000/tcp".to_string(),
             "50000/udp".to_string(),
-            "50099/udp".to_string()];
+            "50099/udp".to_string(),
+        ];
         assert_eq!(pick_http_port(ports.iter()), "4000");
     }
 
@@ -1037,7 +1107,10 @@ mod tests {
     fn build_scratch_image(tag: &str, platform: &str) -> Result<()> {
         let dir = tempfile::tempdir()?;
         std::fs::write(dir.path().join("marker"), "x")?;
-        std::fs::write(dir.path().join("Dockerfile"), "FROM scratch\nCOPY marker /marker\n")?;
+        std::fs::write(
+            dir.path().join("Dockerfile"),
+            "FROM scratch\nCOPY marker /marker\n",
+        )?;
         let status = std::process::Command::new("docker")
             .args(["build", "--platform", platform, "-t", tag])
             .arg(dir.path())
@@ -1051,17 +1124,30 @@ mod tests {
     #[tokio::test]
     async fn test_ensure_image_matches_host() -> Result<()> {
         let docker = connect().await?;
-        let host = host_platform(&docker).await.expect("daemon reports a platform");
-        let other = if host.ends_with("/amd64") { "linux/arm64" } else { "linux/amd64" };
+        let host = host_platform(&docker)
+            .await
+            .expect("daemon reports a platform");
+        let other = if host.ends_with("/amd64") {
+            "linux/arm64"
+        } else {
+            "linux/amd64"
+        };
 
         build_scratch_image("lh-arch-test:host", &host)?;
         build_scratch_image("lh-arch-test:other", other)?;
 
-        assert!(ensure_image_matches_host(&docker, "lh-arch-test:host").await.is_ok());
+        assert!(
+            ensure_image_matches_host(&docker, "lh-arch-test:host")
+                .await
+                .is_ok()
+        );
         let err = ensure_image_matches_host(&docker, "lh-arch-test:other")
             .await
             .expect_err("wrong-arch image must be rejected");
-        assert!(err.to_string().contains(&host), "error names the host platform: {err}");
+        assert!(
+            err.to_string().contains(&host),
+            "error names the host platform: {err}"
+        );
 
         let _ = std::process::Command::new("docker")
             .args(["rmi", "lh-arch-test:host", "lh-arch-test:other"])
@@ -1080,7 +1166,14 @@ mod tests {
         let _ = cleanup_container(&container_name);
 
         // Step 1: Call the run function
-        let run_result = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let run_result = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(
             run_result.is_ok(),
             "Run function should succeed: {:?}",
@@ -1111,7 +1204,14 @@ mod tests {
         let _ = cleanup_container(&container_name);
 
         // First run: create a container
-        let first_run = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let first_run = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         if let Err(e) = &first_run {
             println!("First run failed with error: {:?}", e);
         }
@@ -1121,7 +1221,14 @@ mod tests {
         assert!(is_container_started(&container_name)?);
 
         // Second run: should skip startup since container already exists
-        let second_run = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let second_run = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         if let Err(e) = &second_run {
             println!("Second run failed with error: {:?}", e);
         }
@@ -1137,7 +1244,14 @@ mod tests {
     // Test error handling with invalid image
     #[tokio::test]
     async fn test_run_function_with_invalid_image() -> Result<()> {
-        let result = run("invalid-test", "nonexistent-image:latest", vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let result = run(
+            "invalid-test",
+            "nonexistent-image:latest",
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(result.is_err(), "Should fail with invalid image");
         Ok(())
     }
@@ -1145,7 +1259,14 @@ mod tests {
     // Test error handling with empty app name
     #[tokio::test]
     async fn test_run_function_with_empty_app_name() -> Result<()> {
-        let result = run("", "alpine:latest", vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let result = run(
+            "",
+            "alpine:latest",
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(result.is_err(), "Should fail with empty app name");
         Ok(())
     }
@@ -1180,7 +1301,9 @@ mod tests {
             .map(|_| {
                 let app = app_name.to_string();
                 let image = image_tag.to_string();
-                tokio::spawn(async move { run(&app, &image, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await })
+                tokio::spawn(async move {
+                    run(&app, &image, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await
+                })
             })
             .collect();
 
@@ -1203,7 +1326,14 @@ mod tests {
         let container_name = format!("{}-container", app_name);
 
         // Try to run with invalid image (should fail)
-        let result = run(app_name, "invalid-image:latest", vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let result = run(
+            app_name,
+            "invalid-image:latest",
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(result.is_err());
 
         // Verify no container was left behind
@@ -1227,7 +1357,14 @@ mod tests {
         let _ = cleanup_container(&container_name);
 
         // First run: create and start a container
-        let first_run = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let first_run = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(first_run.is_ok());
 
         // Verify container exists
@@ -1238,7 +1375,14 @@ mod tests {
 
         // Second run: should skip startup and return immediately
         let start_time = std::time::Instant::now();
-        let second_run = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let second_run = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         let duration = start_time.elapsed();
 
         assert!(second_run.is_ok());
@@ -1264,7 +1408,14 @@ mod tests {
         let _ = cleanup_container(&container_name);
 
         // First, create and start a container
-        let run_result = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let run_result = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(run_result.is_ok());
 
         // Verify container exists
@@ -1321,11 +1472,25 @@ mod tests {
         let _ = cleanup_container(&container2_name);
 
         // Create multiple containers with similar names
-        let run_result1 = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let run_result1 = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(run_result1.is_ok());
 
         // Create a second container with a slightly different name
-        let run_result2 = run(&format!("{}-2", app_name), image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let run_result2 = run(
+            &format!("{}-2", app_name),
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(run_result2.is_ok());
 
         // Verify both containers exist
@@ -1371,7 +1536,14 @@ mod tests {
         let _ = cleanup_container(&container_name);
 
         // Create and start a container
-        let run_result = run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let run_result = run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         assert!(run_result.is_ok());
 
         // Verify container exists
@@ -1475,7 +1647,14 @@ mod tests {
         let _ = cleanup_container(&container_name);
 
         // Create and start a container that will produce some logs
-        run(app_name, image_tag, vec![], vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await?;
+        run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await?;
 
         // Wait a moment for container to start
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1483,17 +1662,18 @@ mod tests {
         // Generate some unique log lines by running commands in the container
         let docker = connect().await?;
         let exec_config = bollard::exec::CreateExecOptions {
-            cmd: Some(vec!["sh", "-c", "echo 'log-line-1'; echo 'log-line-2'; echo 'log-line-3'"]),
+            cmd: Some(vec![
+                "sh",
+                "-c",
+                "echo 'log-line-1'; echo 'log-line-2'; echo 'log-line-3'",
+            ]),
             attach_stdout: Some(true),
             attach_stderr: Some(true),
             ..Default::default()
         };
 
         // Execute commands to generate logs
-        let exec_id = docker
-            .create_exec(&container_name, exec_config)
-            .await?
-            .id;
+        let exec_id = docker.create_exec(&container_name, exec_config).await?.id;
         docker.start_exec(&exec_id, None).await?;
 
         // Wait for logs to be written
@@ -1534,7 +1714,10 @@ mod tests {
         }
 
         // Verify we got some logs
-        assert!(!log_lines.is_empty(), "Should receive at least some log lines");
+        assert!(
+            !log_lines.is_empty(),
+            "Should receive at least some log lines"
+        );
 
         // Verify no duplicates: each line should only appear once
         let unique_lines: HashSet<String> = log_lines.iter().cloned().collect();
@@ -1549,7 +1732,10 @@ mod tests {
 
         // Verify each line in seen_lines appears exactly once in log_lines
         for line in &seen_lines {
-            let count = log_lines.iter().filter(|l| l.as_str() == line.as_str()).count();
+            let count = log_lines
+                .iter()
+                .filter(|l| l.as_str() == line.as_str())
+                .count();
             assert_eq!(
                 count, 1,
                 "Log line '{}' should appear exactly once, but appeared {} times",
@@ -1567,10 +1753,17 @@ mod tests {
     #[tokio::test]
     async fn test_logs_stream_nonexistent_container() {
         let result = logs_stream("nonexistent-app", 10, false).await;
-        assert!(result.is_err(), "Should return error for non-existent container");
-        
+        assert!(
+            result.is_err(),
+            "Should return error for non-existent container"
+        );
+
         if let Err(DockerError::LogError(msg)) = result {
-            assert!(msg.contains("not found"), "Error message should mention 'not found', got: {}", msg);
+            assert!(
+                msg.contains("not found"),
+                "Error message should mention 'not found', got: {}",
+                msg
+            );
         } else {
             panic!("Expected LogError for non-existent container");
         }
@@ -1579,9 +1772,11 @@ mod tests {
     // Test pulling a public image from Docker Hub with no registry credentials
     #[test]
     fn udp_port_bindings_publishes_udp_one_to_one_and_skips_tcp() {
-        let exposed = ["4000/tcp".to_string(),
+        let exposed = [
+            "4000/tcp".to_string(),
             "50000/udp".to_string(),
-            "50001/udp".to_string()];
+            "50001/udp".to_string(),
+        ];
         let map = udp_port_bindings(exposed.iter()).unwrap();
         assert_eq!(map.len(), 2);
         let binding = &map["50000/udp"].as_ref().unwrap()[0];
@@ -1598,10 +1793,16 @@ mod tests {
 
     #[test]
     fn publish_tcp_ports_parse_and_bind() {
-        assert_eq!(parse_publish_tcp_ports("7881, 5349,7881,").unwrap(), vec![7881, 5349]);
+        assert_eq!(
+            parse_publish_tcp_ports("7881, 5349,7881,").unwrap(),
+            vec![7881, 5349]
+        );
         assert!(parse_publish_tcp_ports("").unwrap().is_empty());
         for bad in ["0", "70000", "7881/tcp", "443", "22", "3030"] {
-            assert!(parse_publish_tcp_ports(bad).is_err(), "{bad} should be refused");
+            assert!(
+                parse_publish_tcp_ports(bad).is_err(),
+                "{bad} should be refused"
+            );
         }
         let map = tcp_port_bindings(&[7881]);
         let binding = &map["7881/tcp"].as_ref().unwrap()[0];
@@ -1614,15 +1815,30 @@ mod tests {
         let name = "test-publish-tcp";
         let container = format!("{name}-container");
         let docker = connect().await.unwrap();
-        let force = Some(bollard::container::RemoveContainerOptions { force: true, ..Default::default() });
+        let force = Some(bollard::container::RemoveContainerOptions {
+            force: true,
+            ..Default::default()
+        });
         let _ = docker.remove_container(&container, force).await;
         let env = vec![EnvVar::new("app-1", PUBLISH_TCP_ENV_VAR, "17881")];
-        let run_result = run(name, "nginx:alpine", env, vec![], DEFAULT_APP_MEMORY_LIMIT_MB).await;
+        let run_result = run(
+            name,
+            "nginx:alpine",
+            env,
+            vec![],
+            DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await;
         let inspected = docker.inspect_container(&container, None).await;
         let _ = docker.remove_container(&container, force).await;
         run_result.unwrap();
         // nginx EXPOSEs 80, which must stay unpublished.
-        let bindings = inspected.unwrap().host_config.unwrap().port_bindings.unwrap();
+        let bindings = inspected
+            .unwrap()
+            .host_config
+            .unwrap()
+            .port_bindings
+            .unwrap();
         assert_eq!(bindings.keys().collect::<Vec<_>>(), vec!["17881/tcp"]);
     }
 

@@ -1,12 +1,12 @@
-use anyhow::{anyhow, Context, Result};
-use base64::engine::general_purpose::STANDARD as B64;
+use anyhow::{Context, Result, anyhow};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::json;
 
 const API: &str = "https://api.github.com";
 
 fn client(token: &str) -> Result<reqwest::Client> {
-    use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT};
+    use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -39,9 +39,9 @@ pub fn seal_secret_for_github(repo_public_key_b64: &str, secret: &str) -> Result
     let pk_bytes = B64
         .decode(repo_public_key_b64)
         .context("decoding repository public key (expected base64)")?;
-    let pk_bytes: [u8; 32] = pk_bytes
-        .try_into()
-        .map_err(|v: Vec<u8>| anyhow!("repository public key had unexpected length: {}", v.len()))?;
+    let pk_bytes: [u8; 32] = pk_bytes.try_into().map_err(|v: Vec<u8>| {
+        anyhow!("repository public key had unexpected length: {}", v.len())
+    })?;
     let mut ephemeral = [0u8; 32];
     rand::fill(&mut ephemeral);
     Ok(B64.encode(seal(&pk_bytes, ephemeral, secret.as_bytes())?))
@@ -82,7 +82,7 @@ fn box_key(
 }
 
 fn sealed_box_nonce(epk: &[u8; 32], recipient: &[u8; 32]) -> crypto_secretbox::Nonce {
-    use blake2::digest::{consts::U24, Digest};
+    use blake2::digest::{Digest, consts::U24};
     let mut h = blake2::Blake2b::<U24>::new();
     h.update(epk);
     h.update(recipient);
@@ -107,7 +107,10 @@ pub async fn put_actions_secret(
 ) -> Result<()> {
     let http = client(token)?;
 
-    let pk_url = format!("{}/repos/{}/{}/actions/secrets/public-key", API, owner, repo);
+    let pk_url = format!(
+        "{}/repos/{}/{}/actions/secrets/public-key",
+        API, owner, repo
+    );
     let resp = http
         .get(&pk_url)
         .send()
@@ -134,10 +137,7 @@ pub async fn put_actions_secret(
     let encrypted_value = seal_secret_for_github(&public_key.key, value)
         .with_context(|| format!("sealing secret {} for {}/{}", name, owner, repo))?;
 
-    let put_url = format!(
-        "{}/repos/{}/{}/actions/secrets/{}",
-        API, owner, repo, name
-    );
+    let put_url = format!("{}/repos/{}/{}/actions/secrets/{}", API, owner, repo, name);
     let body = json!({
         "encrypted_value": encrypted_value,
         "key_id": public_key.key_id,
@@ -188,17 +188,18 @@ pub async fn put_file(
     let contents_url = format!("{}/repos/{}/{}/contents/{}", API, owner, repo, path);
 
     let existing_sha = {
-        let resp = http
-            .get(&contents_url)
-            .send()
-            .await
-            .with_context(|| format!("checking for existing file {} in {}/{}", path, owner, repo))?;
+        let resp = http.get(&contents_url).send().await.with_context(|| {
+            format!("checking for existing file {} in {}/{}", path, owner, repo)
+        })?;
 
         if resp.status() == reqwest::StatusCode::NOT_FOUND {
             None
         } else if resp.status().is_success() {
             let existing: ContentsResponse = resp.json().await.with_context(|| {
-                format!("parsing existing file response for {} in {}/{}", path, owner, repo)
+                format!(
+                    "parsing existing file response for {} in {}/{}",
+                    path, owner, repo
+                )
             })?;
             Some(existing.sha)
         } else {
@@ -297,11 +298,19 @@ pub async fn check_repo(token: &str, owner: &str, repo: &str) -> Result<RepoChec
         ));
     }
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err(anyhow!("the server's GitHub token was rejected (401): replace it in Settings"));
+        return Err(anyhow!(
+            "the server's GitHub token was rejected (401): replace it in Settings"
+        ));
     }
     if !status.is_success() {
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("looking up {}/{} failed ({}): {}", owner, repo, status, body));
+        return Err(anyhow!(
+            "looking up {}/{} failed ({}): {}",
+            owner,
+            repo,
+            status,
+            body
+        ));
     }
     let info: RepoResponse = resp
         .json()
@@ -361,7 +370,10 @@ pub async fn token_identity(token: &str) -> Result<TokenIdentity> {
                 .collect()
         });
     let user: User = resp.json().await.context("parsing GitHub /user")?;
-    Ok(TokenIdentity { login: user.login, scopes })
+    Ok(TokenIdentity {
+        login: user.login,
+        scopes,
+    })
 }
 
 #[cfg(test)]
@@ -391,7 +403,10 @@ mod tests {
             .unwrap();
         assert_eq!(unseal([7u8; 32], &sealed).unwrap(), b"hunter2");
         let pk = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([7u8; 32]));
-        assert_eq!(B64.encode(pk.as_bytes()), "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ+xnTzf3/pe20=");
+        assert_eq!(
+            B64.encode(pk.as_bytes()),
+            "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ+xnTzf3/pe20="
+        );
     }
 
     #[test]
@@ -401,7 +416,10 @@ mod tests {
         let sealed = B64.decode(sealed).unwrap();
         assert_eq!(sealed.len(), 32 + 16 + 7);
         assert_eq!(unseal([9u8; 32], &sealed).unwrap(), b"hunter2");
-        assert!(unseal([8u8; 32], &sealed).is_none(), "wrong key must not open it");
+        assert!(
+            unseal([8u8; 32], &sealed).is_none(),
+            "wrong key must not open it"
+        );
         assert!(seal_secret_for_github("not base64!", "x").is_err());
         assert!(seal_secret_for_github(&B64.encode([1u8; 31]), "x").is_err());
     }

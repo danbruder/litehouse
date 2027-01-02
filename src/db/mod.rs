@@ -1,4 +1,4 @@
-use sqlx::{sqlite::SqlitePoolOptions, Pool, Sqlite};
+use sqlx::{Pool, Sqlite, sqlite::SqlitePoolOptions};
 use std::path::PathBuf;
 use tracing::{debug, info, instrument};
 
@@ -63,7 +63,7 @@ pub async fn init_pool() -> Result<Pool<Sqlite>> {
         }
         std::fs::set_permissions(parent, perms)?;
     }
-    
+
     // Check if database file exists
     if !db_path.exists() {
         // Create an empty file
@@ -92,7 +92,10 @@ pub async fn init_pool() -> Result<Pool<Sqlite>> {
                 // Owner doesn't have write permission, add it
                 perms.set_mode(mode | 0o200);
                 std::fs::set_permissions(&db_path, perms)?;
-                info!("Fixed write permissions on database file at {}", db_path.display());
+                info!(
+                    "Fixed write permissions on database file at {}",
+                    db_path.display()
+                );
             }
         }
     }

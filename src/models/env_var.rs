@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::{now, UtcDateTime};
+use crate::models::{UtcDateTime, now};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnvVar {

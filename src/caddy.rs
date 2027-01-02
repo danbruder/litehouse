@@ -2,9 +2,9 @@ use crate::config::ServerConfig;
 use crate::db::app as db_app;
 use crate::models::App;
 use anyhow::Result;
+use bollard::Docker;
 use bollard::container::Config;
 use bollard::models::{HostConfig, PortBinding, RestartPolicy, RestartPolicyNameEnum};
-use bollard::Docker;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sqlx::Pool;
@@ -392,19 +392,20 @@ async fn get_container_state(docker: &Docker, container_name: &str) -> Result<Co
             && names
                 .iter()
                 .any(|n| n == container_name || n == &format!("/{}", container_name))
-                && let Some(id) = &container.id {
-                    let state = container.state.as_deref().unwrap_or("unknown");
-                    info!("Found container {} in state: {}", id, state);
+            && let Some(id) = &container.id
+        {
+            let state = container.state.as_deref().unwrap_or("unknown");
+            info!("Found container {} in state: {}", id, state);
 
-                    return Ok(match state {
-                        "running" => ContainerState::Running { id: id.clone() },
-                        "stopped" | "created" => ContainerState::Stopped { id: id.clone() },
-                        "paused" => ContainerState::Paused { id: id.clone() },
-                        "restarting" => ContainerState::Restarting { id: id.clone() },
-                        "exited" => ContainerState::Exited { id: id.clone() },
-                        _ => ContainerState::Error { id: id.clone() },
-                    });
-                }
+            return Ok(match state {
+                "running" => ContainerState::Running { id: id.clone() },
+                "stopped" | "created" => ContainerState::Stopped { id: id.clone() },
+                "paused" => ContainerState::Paused { id: id.clone() },
+                "restarting" => ContainerState::Restarting { id: id.clone() },
+                "exited" => ContainerState::Exited { id: id.clone() },
+                _ => ContainerState::Error { id: id.clone() },
+            });
+        }
     }
 
     Ok(ContainerState::NotExists)
@@ -416,18 +417,19 @@ async fn verify_container_health(docker: &Docker, container_id: &str) -> Result<
         Ok(inspect) => {
             if let Some(state) = inspect.state {
                 if let Some(health) = state.health
-                    && let Some(status) = health.status {
-                        info!("Container health status: {:?}", status);
-                        // EMPTY means no healthcheck configured, treat as healthy if running
-                        if matches!(
-                            status,
-                            bollard::models::HealthStatusEnum::HEALTHY
-                                | bollard::models::HealthStatusEnum::EMPTY
-                        ) {
-                            return Ok(state.running.unwrap_or(false));
-                        }
-                        return Ok(false);
+                    && let Some(status) = health.status
+                {
+                    info!("Container health status: {:?}", status);
+                    // EMPTY means no healthcheck configured, treat as healthy if running
+                    if matches!(
+                        status,
+                        bollard::models::HealthStatusEnum::HEALTHY
+                            | bollard::models::HealthStatusEnum::EMPTY
+                    ) {
+                        return Ok(state.running.unwrap_or(false));
                     }
+                    return Ok(false);
+                }
                 // If no health check is configured, assume healthy if running
                 Ok(state.running.unwrap_or(false))
             } else {
@@ -516,25 +518,25 @@ async fn verify_container_ports(
                         if let Some(bindings) = host_bindings {
                             for binding in bindings {
                                 if let Some(host_port_str) = &binding.host_port
-                                    && let Ok(host_port) = host_port_str.parse::<u16>() {
-                                        if container_port == "80/tcp"
-                                            && host_port == expected_http_port
-                                        {
-                                            http_port_correct = true;
-                                            info!(
-                                                "HTTP port binding correct: {} -> {}",
-                                                container_port, host_port
-                                            );
-                                        } else if container_port == "443/tcp"
-                                            && host_port == expected_https_port
-                                        {
-                                            https_port_correct = true;
-                                            info!(
-                                                "HTTPS port binding correct: {} -> {}",
-                                                container_port, host_port
-                                            );
-                                        }
+                                    && let Ok(host_port) = host_port_str.parse::<u16>()
+                                {
+                                    if container_port == "80/tcp" && host_port == expected_http_port
+                                    {
+                                        http_port_correct = true;
+                                        info!(
+                                            "HTTP port binding correct: {} -> {}",
+                                            container_port, host_port
+                                        );
+                                    } else if container_port == "443/tcp"
+                                        && host_port == expected_https_port
+                                    {
+                                        https_port_correct = true;
+                                        info!(
+                                            "HTTPS port binding correct: {} -> {}",
+                                            container_port, host_port
+                                        );
                                     }
+                                }
                             }
                         }
                     }
@@ -616,7 +618,11 @@ async fn create_and_start_container(
             format!("rm -f {ADMIN_SOCKET_PATH} && exec caddy run --resume"),
         ]
     } else {
-        vec!["caddy".to_string(), "run".to_string(), "--resume".to_string()]
+        vec![
+            "caddy".to_string(),
+            "run".to_string(),
+            "--resume".to_string(),
+        ]
     };
     let mut binds = vec![
         format!("{}:/data", caddy_data_volume),
@@ -820,10 +826,7 @@ async fn build_caddy_config(
         let port = match app.exposed_port.clone() {
             Some(p) => p,
             None => {
-                info!(
-                    "Skipping app '{}' - no exposed port configured",
-                    app.name
-                );
+                info!("Skipping app '{}' - no exposed port configured", app.name);
                 continue;
             }
         };
@@ -836,9 +839,7 @@ async fn build_caddy_config(
             match domain {
                 Some(domain_str) => format!("{}.{}", app.name, domain_str),
                 None => {
-                    anyhow::bail!(
-                        "server domain not configured — run lh install --domain <domain>"
-                    )
+                    anyhow::bail!("server domain not configured — run lh install --domain <domain>")
                 }
             }
         };
@@ -917,7 +918,10 @@ async fn build_caddy_config(
 async fn update_caddy_config(_docker: &Docker, config: CaddyConfig) -> Result<()> {
     let body = serde_json::to_vec(&config)?;
     let (status, error_body) = if admin_listen() == ADMIN_LISTEN_SOCKET {
-        info!("Sending configuration to Caddy API at {}", ADMIN_SOCKET_PATH);
+        info!(
+            "Sending configuration to Caddy API at {}",
+            ADMIN_SOCKET_PATH
+        );
         // A just-(re)created Caddy may not have bound its socket yet.
         let mut attempt = 0;
         loop {
@@ -1019,7 +1023,10 @@ mod tests {
 
     #[test]
     fn admin_env_mismatch_triggers_recreate() {
-        let tcp = vec!["PATH=/usr/bin".to_string(), "CADDY_ADMIN=0.0.0.0:2019".to_string()];
+        let tcp = vec![
+            "PATH=/usr/bin".to_string(),
+            "CADDY_ADMIN=0.0.0.0:2019".to_string(),
+        ];
         assert!(!admin_env_matches(&tcp, ADMIN_LISTEN_SOCKET));
         assert!(admin_env_matches(&tcp, ADMIN_LISTEN_TCP));
         let sock = vec![format!("CADDY_ADMIN={ADMIN_LISTEN_SOCKET}")];
@@ -1046,7 +1053,9 @@ mod tests {
                     break;
                 }
             }
-            conn.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").await.unwrap();
+            conn.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+                .await
+                .unwrap();
             String::from_utf8(req).unwrap()
         });
         let (status, _) = post_admin_socket(path.to_str().unwrap(), "/load", b"{}".to_vec())

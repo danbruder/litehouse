@@ -11,10 +11,10 @@ use tracing::{info, instrument};
 
 use crate::api;
 use crate::backup;
-use crate::metrics;
-use crate::ui;
 use crate::config::ServerConfig;
 use crate::db;
+use crate::metrics;
+use crate::ui;
 
 /// Registry of per-app locks, keyed by app name.
 pub type AppLocks = Arc<StdMutex<HashMap<String, Arc<AsyncMutex<()>>>>>;
@@ -75,6 +75,11 @@ pub async fn sync_on_boot(
     pool: &sqlx::Pool<sqlx::Sqlite>,
     config: &ServerConfig,
 ) -> Result<()> {
+    match crate::db::deploy::fail_interrupted(pool).await {
+        Ok(0) => {}
+        Ok(n) => info!("marked {n} interrupted deploy(s) as failed"),
+        Err(e) => tracing::warn!("couldn't mark interrupted deploys: {e:#}"),
+    }
     enforce_app_desired_state(docker, pool).await;
     caddy::start(docker, config)
         .await
@@ -134,12 +139,8 @@ pub async fn execute(config: ServerConfig) -> Result<()> {
             let hash = crate::auth::hash_token(&token);
             println!("================================================================");
             println!("ADMIN TOKEN (save this): {}", token);
-            println!(
-                "This token is EPHEMERAL — it was generated because no admin_token_hash"
-            );
-            println!(
-                "is set in server-config.toml. It will change on the next restart unless"
-            );
+            println!("This token is EPHEMERAL — it was generated because no admin_token_hash");
+            println!("is set in server-config.toml. It will change on the next restart unless");
             println!(
                 "you persist it: add `admin_token_hash = \"{}\"` to server-config.toml.",
                 hash
@@ -175,7 +176,10 @@ pub async fn execute(config: ServerConfig) -> Result<()> {
             loop {
                 interval.tick().await;
                 let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-                let last = db::system_config::get_last_backup_date(&pool).await.ok().flatten();
+                let last = db::system_config::get_last_backup_date(&pool)
+                    .await
+                    .ok()
+                    .flatten();
                 if last.as_deref() != Some(today.as_str()) {
                     match backup::run_backup(&pool, &docker_conn).await {
                         // Only mark the day done when *everything* succeeded:
@@ -183,7 +187,9 @@ pub async fn execute(config: ServerConfig) -> Result<()> {
                         // the state DB) failed, and a partial backup should be
                         // retried next hour, not counted as today's backup.
                         Ok(report) if report.failed.is_empty() => {
-                            if let Err(e) = db::system_config::set_last_backup_date(&pool, &today).await {
+                            if let Err(e) =
+                                db::system_config::set_last_backup_date(&pool, &today).await
+                            {
                                 tracing::error!("failed to record last_backup_date: {e:#}");
                             }
                             tracing::info!(?report, "daily backup complete");
@@ -192,7 +198,9 @@ pub async fn execute(config: ServerConfig) -> Result<()> {
                             ?report,
                             "daily backup completed with failures, will retry next hour"
                         ),
-                        Err(e) => tracing::error!("daily backup failed, will retry next hour: {e:#}"),
+                        Err(e) => {
+                            tracing::error!("daily backup failed, will retry next hour: {e:#}")
+                        }
                     }
                 }
             }
@@ -250,7 +258,14 @@ pub async fn execute(config: ServerConfig) -> Result<()> {
             let mut tick_count: u64 = 0;
             loop {
                 interval.tick().await;
-                metrics::run_tick(&pool, &docker_conn, &mut prev_host_cpu, tick_count, &mut prev_app_disk).await;
+                metrics::run_tick(
+                    &pool,
+                    &docker_conn,
+                    &mut prev_host_cpu,
+                    tick_count,
+                    &mut prev_app_disk,
+                )
+                .await;
                 if tick_count > 0 && tick_count.is_multiple_of(60) {
                     metrics::rollup_and_prune(&pool).await;
                 }
@@ -347,11 +362,9 @@ mod tests {
         // Hold app "a"'s lock, then confirm app "b"'s lock is acquirable
         // without waiting on "a".
         let guard_a = lock_app(&locks, "a").await;
-        let result = tokio::time::timeout(
-            std::time::Duration::from_millis(200),
-            lock_app(&locks, "b"),
-        )
-        .await;
+        let result =
+            tokio::time::timeout(std::time::Duration::from_millis(200), lock_app(&locks, "b"))
+                .await;
         assert!(result.is_ok(), "locking a different app should not block");
         drop(guard_a);
     }
@@ -360,7 +373,10 @@ mod tests {
     async fn try_lock_app_succeeds_when_free() {
         let locks: AppLocks = Arc::new(StdMutex::new(HashMap::new()));
         let guard = try_lock_app(&locks, "free-app");
-        assert!(guard.is_some(), "should acquire the lock when nothing else holds it");
+        assert!(
+            guard.is_some(),
+            "should acquire the lock when nothing else holds it"
+        );
     }
 
     #[tokio::test]
@@ -368,7 +384,10 @@ mod tests {
         let locks: AppLocks = Arc::new(StdMutex::new(HashMap::new()));
         let _held = lock_app(&locks, "busy-app").await;
         let attempt = try_lock_app(&locks, "busy-app");
-        assert!(attempt.is_none(), "should not acquire a lock already held elsewhere");
+        assert!(
+            attempt.is_none(),
+            "should not acquire a lock already held elsewhere"
+        );
     }
 
     #[tokio::test]

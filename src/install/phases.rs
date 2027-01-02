@@ -2,7 +2,9 @@ use anyhow::{Context, Result};
 use indicatif::ProgressBar;
 use tracing::{info, instrument, warn};
 
-use super::executor::{run_command, run_command_with_log, run_command_with_timeout, sudo_write_file};
+use super::executor::{
+    run_command, run_command_with_log, run_command_with_timeout, sudo_write_file,
+};
 use super::templates;
 
 /// Phase 1: Validation
@@ -130,14 +132,20 @@ pub fn get_litehouse_uid() -> Result<String> {
 /// `"latest"` if that exact version isn't published yet) so the caller can
 /// use the same image reference when starting the container.
 #[instrument(skip(log_window))]
-pub fn phase6a_pull_litehouse_image(version: &str, log_window: Option<&ProgressBar>) -> Result<String> {
+pub fn phase6a_pull_litehouse_image(
+    version: &str,
+    log_window: Option<&ProgressBar>,
+) -> Result<String> {
     pull_litehouse_image(version, true, log_window)
 }
 
 /// Phase 6a variant for `lh upgrade --image-tag`: pulls exactly `tag` and
 /// fails if it isn't published, instead of falling back to `:latest`.
 #[instrument(skip(log_window))]
-pub fn phase6a_pull_exact_litehouse_image(tag: &str, log_window: Option<&ProgressBar>) -> Result<String> {
+pub fn phase6a_pull_exact_litehouse_image(
+    tag: &str,
+    log_window: Option<&ProgressBar>,
+) -> Result<String> {
     pull_litehouse_image(tag, false, log_window)
 }
 
@@ -196,10 +204,7 @@ pub fn phase6b_pull_images(litehouse_uid: &str, log_window: Option<&ProgressBar>
 /// server-config.toml (never the plaintext), and returns the plaintext
 /// token so the caller can print it exactly once at the end of install.
 #[instrument]
-pub fn phase7_server_configuration(
-    domain: &str,
-    admin_subdomain: Option<&str>,
-) -> Result<String> {
+pub fn phase7_server_configuration(domain: &str, admin_subdomain: Option<&str>) -> Result<String> {
     info!("Phase 7: Server Configuration");
 
     // Generate the single admin token for this install. Only its hash is
@@ -272,10 +277,7 @@ pub fn phase9a_start_caddy_container(
         let logs = run_command("docker logs caddy-container 2>&1 | tail -50")
             .unwrap_or_else(|_| "Could not retrieve container logs".to_string());
 
-        anyhow::bail!(
-            "caddy-container is not running. Container logs:\n{}",
-            logs
-        );
+        anyhow::bail!("caddy-container is not running. Container logs:\n{}", logs);
     }
 
     // Wait for Caddy admin API to be ready (with retries)
@@ -286,7 +288,9 @@ pub fn phase9a_start_caddy_container(
 
     while retries < max_retries {
         // Check if admin API is responding
-        let check_cmd = format!("curl -s -o /dev/null -w '%{{http_code}}' {CADDY_ADMIN_CURL}/config/ || echo '000'");
+        let check_cmd = format!(
+            "curl -s -o /dev/null -w '%{{http_code}}' {CADDY_ADMIN_CURL}/config/ || echo '000'"
+        );
         match run_command(&check_cmd) {
             Ok(output) => {
                 let status = output.trim();
@@ -324,7 +328,7 @@ pub fn phase9a_start_caddy_container(
         "curl -s -X POST -H 'Content-Type: application/json' -d @{} {CADDY_ADMIN_CURL}/load",
         config_file
     );
-    
+
     match run_command(&load_cmd) {
         Ok(output) => {
             info!("Initial Caddy configuration loaded successfully");
@@ -333,7 +337,10 @@ pub fn phase9a_start_caddy_container(
             }
         }
         Err(e) => {
-            warn!("Failed to load initial Caddy configuration: {}. This may be okay if Caddy is not fully ready yet.", e);
+            warn!(
+                "Failed to load initial Caddy configuration: {}. This may be okay if Caddy is not fully ready yet.",
+                e
+            );
         }
     }
 
@@ -536,7 +543,9 @@ pub fn phase11_verification(domain: &str, admin_label: &str) -> Result<()> {
                     Please configure your DNS provider to point:\n\
                     - {admin_label}.{domain} (A record) -> {server_ip}\n\
                     - *.{domain} (A record) -> {server_ip}",
-                    admin_label = admin_label, domain = domain, server_ip = server_ip
+                    admin_label = admin_label,
+                    domain = domain,
+                    server_ip = server_ip
                 );
             } else if resolved_ip != server_ip {
                 anyhow::bail!(
@@ -544,10 +553,16 @@ pub fn phase11_verification(domain: &str, admin_label: &str) -> Result<()> {
                     Please update your DNS provider to point:\n\
                     - {admin_label}.{domain} (A record) -> {server_ip}\n\
                     - *.{domain} (A record) -> {server_ip}",
-                    admin_label = admin_label, domain = domain, resolved_ip = resolved_ip, server_ip = server_ip
+                    admin_label = admin_label,
+                    domain = domain,
+                    resolved_ip = resolved_ip,
+                    server_ip = server_ip
                 );
             } else {
-                info!("✓ DNS configured correctly: {}.{} -> {}", admin_label, domain, resolved_ip);
+                info!(
+                    "✓ DNS configured correctly: {}.{} -> {}",
+                    admin_label, domain, resolved_ip
+                );
             }
         }
         Err(e) => {
@@ -556,7 +571,10 @@ pub fn phase11_verification(domain: &str, admin_label: &str) -> Result<()> {
                 Please configure your DNS provider to point:\n\
                 - {admin_label}.{domain} (A record) -> {server_ip}\n\
                 - *.{domain} (A record) -> {server_ip}",
-                admin_label = admin_label, domain = domain, err = e, server_ip = server_ip
+                admin_label = admin_label,
+                domain = domain,
+                err = e,
+                server_ip = server_ip
             );
         }
     }

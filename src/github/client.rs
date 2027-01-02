@@ -1,7 +1,7 @@
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use reqwest::Client;
 
-use super::models::{GitHubUser, Repository, RepoInfo, SearchResponse};
+use super::models::{GitHubUser, RepoInfo, Repository, SearchResponse};
 
 const API_BASE_URL: &str = "https://api.github.com";
 
@@ -90,7 +90,11 @@ impl GitHubClient {
         }
 
         let search_result: SearchResponse = response.json().await?;
-        Ok(search_result.items.into_iter().map(RepoInfo::from).collect())
+        Ok(search_result
+            .items
+            .into_iter()
+            .map(RepoInfo::from)
+            .collect())
     }
 
     /// Get a specific repository by owner/name

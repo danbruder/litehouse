@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use tracing::instrument;
 
 use crate::{db, docker, models::AppState};
@@ -53,9 +53,10 @@ async fn live_state(app_name: &str) -> AppState {
         // Docker unreachable → fall back to the DB-cached desired state.
         Err(_) => {
             if let Ok(pool) = db::init_pool().await
-                && let Ok(Some(app)) = db::app::get_by_name(&pool, app_name).await {
-                    return app.state;
-                }
+                && let Ok(Some(app)) = db::app::get_by_name(&pool, app_name).await
+            {
+                return app.state;
+            }
             AppState::Stopped
         }
     }

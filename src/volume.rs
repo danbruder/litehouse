@@ -1,8 +1,8 @@
 use anyhow::Result;
+use bollard::Docker;
 use bollard::container::{Config, CreateContainerOptions};
 use bollard::models::HostConfig;
 use bollard::volume::CreateVolumeOptions;
-use bollard::Docker;
 use std::collections::HashMap;
 use tracing::{info, instrument, warn};
 
@@ -13,7 +13,10 @@ pub const UTILITY_IMAGE: &str = "alpine:3.24";
 
 /// Pull the utility image if it isn't present locally.
 pub async fn ensure_utility_image(docker: &Docker) -> Result<()> {
-    if !crate::docker::image_exists(UTILITY_IMAGE).await.unwrap_or(false) {
+    if !crate::docker::image_exists(UTILITY_IMAGE)
+        .await
+        .unwrap_or(false)
+    {
         crate::docker::pull(docker, UTILITY_IMAGE, None).await?;
     }
     Ok(())
@@ -53,11 +56,7 @@ pub async fn create_app_volume(docker: &Docker, app_id: &str) -> Result<String> 
     let volumes = docker.list_volumes::<String>(None).await?;
     let volume_exists = volumes
         .volumes
-        .map(|vols| {
-            vols.iter().any(|v| {
-                v.name == volume_name
-            })
-        })
+        .map(|vols| vols.iter().any(|v| v.name == volume_name))
         .unwrap_or(false);
 
     if volume_exists {
@@ -93,11 +92,7 @@ pub async fn delete_app_volume(docker: &Docker, app_id: &str) -> Result<()> {
     let volumes = docker.list_volumes::<String>(None).await?;
     let volume_exists = volumes
         .volumes
-        .map(|vols| {
-            vols.iter().any(|v| {
-                v.name == volume_name
-            })
-        })
+        .map(|vols| vols.iter().any(|v| v.name == volume_name))
         .unwrap_or(false);
 
     if !volume_exists {
@@ -166,7 +161,10 @@ pub async fn discover_image_user(docker: &Docker, image_tag: &str) -> Result<Opt
         Some(uid_str) => match uid_str.parse() {
             Ok(uid) => uid,
             Err(_) => {
-                info!("User field '{}' is not numeric, will use fallback permissions", user_string);
+                info!(
+                    "User field '{}' is not numeric, will use fallback permissions",
+                    user_string
+                );
                 return Ok(None);
             }
         },
@@ -332,7 +330,8 @@ pub async fn init_app_database_in_volume(
             "apk add --no-cache sqlite && \
              mkdir -p /data && \
              sqlite3 /data/app.db 'VACUUM;' && \
-             chmod 0666 /data/app.db".to_string(),
+             chmod 0666 /data/app.db"
+                .to_string(),
         ]
     };
 
@@ -355,7 +354,9 @@ pub async fn init_app_database_in_volume(
 
     // Create and start container
     let container_info = docker.create_container(Some(options), config).await?;
-    docker.start_container::<String>(&container_info.id, None).await?;
+    docker
+        .start_container::<String>(&container_info.id, None)
+        .await?;
 
     // Wait for container to complete (with timeout)
     let timeout = std::time::Duration::from_secs(60);
@@ -367,18 +368,20 @@ pub async fn init_app_database_in_volume(
             // Clean up container on timeout
             let _ = docker.remove_container(&container_info.id, None).await;
             return Err(VolumeError::PermissionError(
-                "Database initialization timed out".to_string()
-            ).into());
+                "Database initialization timed out".to_string(),
+            )
+            .into());
         }
 
         let inspect = docker.inspect_container(&container_info.id, None).await?;
 
         if let Some(state) = inspect.state
             && let Some(running) = state.running
-                && !running {
-                    // Container finished
-                    break state.exit_code.unwrap_or(-1);
-                }
+            && !running
+        {
+            // Container finished
+            break state.exit_code.unwrap_or(-1);
+        }
 
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     };
@@ -387,9 +390,11 @@ pub async fn init_app_database_in_volume(
     docker.remove_container(&container_info.id, None).await?;
 
     if exit_code != 0 {
-        return Err(VolumeError::PermissionError(
-            format!("Database initialization failed with exit code {}", exit_code)
-        ).into());
+        return Err(VolumeError::PermissionError(format!(
+            "Database initialization failed with exit code {}",
+            exit_code
+        ))
+        .into());
     }
 
     info!("Database file initialized successfully");
@@ -432,35 +437,36 @@ pub async fn verify_volume_single_writer(
             for mount in mounts {
                 // Check if this mount uses our volume
                 if let Some(name) = mount.name
-                    && name == volume_name {
-                        // Check if it's read-write (RW is the default, RO means read-only)
-                        let is_read_only = mount.rw.map(|rw| !rw).unwrap_or(false);
+                    && name == volume_name
+                {
+                    // Check if it's read-write (RW is the default, RO means read-only)
+                    let is_read_only = mount.rw.map(|rw| !rw).unwrap_or(false);
 
-                        let container_name = inspect
-                            .name
-                            .clone()
-                            .unwrap_or_else(|| container_id.clone());
+                    let container_name =
+                        inspect.name.clone().unwrap_or_else(|| container_id.clone());
 
-                        if !is_read_only {
-                            // Found a RW mount - this is a conflict
-                            return Err(VolumeError::VolumeInUse(format!(
-                                "Volume {} is already mounted read-write by container {}",
-                                volume_name, container_name
-                            ))
-                            .into());
-                        } else {
-                            info!(
-                                "Volume {} has read-only mount in container {}, which is allowed",
-                                volume_name,
-                                container_name
-                            );
-                        }
+                    if !is_read_only {
+                        // Found a RW mount - this is a conflict
+                        return Err(VolumeError::VolumeInUse(format!(
+                            "Volume {} is already mounted read-write by container {}",
+                            volume_name, container_name
+                        ))
+                        .into());
+                    } else {
+                        info!(
+                            "Volume {} has read-only mount in container {}, which is allowed",
+                            volume_name, container_name
+                        );
                     }
+                }
             }
         }
     }
 
-    info!("Single-writer verification passed for volume: {}", volume_name);
+    info!(
+        "Single-writer verification passed for volume: {}",
+        volume_name
+    );
     Ok(())
 }
 
@@ -533,9 +539,7 @@ mod tests {
 
         // Verify our test volumes are in the list
         for app_id in &app_ids {
-            let found = volumes
-                .iter()
-                .any(|(_, id)| id == app_id);
+            let found = volumes.iter().any(|(_, id)| id == app_id);
             assert!(found, "Should find volume for app {}", app_id);
         }
 
@@ -645,15 +649,19 @@ mod tests {
             ..Default::default()
         };
 
-        let container_info = docker.create_container(
-            Some(CreateContainerOptions {
-                name: verify_container.clone(),
-                ..Default::default()
-            }),
-            verify_config,
-        ).await?;
+        let container_info = docker
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: verify_container.clone(),
+                    ..Default::default()
+                }),
+                verify_config,
+            )
+            .await?;
 
-        docker.start_container::<String>(&container_info.id, None).await?;
+        docker
+            .start_container::<String>(&container_info.id, None)
+            .await?;
 
         // Wait for verification container to finish
         let timeout = tokio::time::Duration::from_secs(10);
@@ -677,19 +685,18 @@ mod tests {
             let inspect = docker.inspect_container(&container_info.id, None).await;
             if let Ok(container) = inspect
                 && let Some(state) = container.state
-                    && let Some(running) = state.running
-                        && !running {
-                            let exit_code = state.exit_code.unwrap_or(-1);
-                            docker
-                                .remove_container(&container_info.id, None)
-                                .await?;
-                            delete_app_volume(&docker, app_id).await?;
-                            if exit_code == 0 {
-                                return Ok(());
-                            } else {
-                                return Err(anyhow::anyhow!("Database file not found in volume"));
-                            }
-                        }
+                && let Some(running) = state.running
+                && !running
+            {
+                let exit_code = state.exit_code.unwrap_or(-1);
+                docker.remove_container(&container_info.id, None).await?;
+                delete_app_volume(&docker, app_id).await?;
+                if exit_code == 0 {
+                    return Ok(());
+                } else {
+                    return Err(anyhow::anyhow!("Database file not found in volume"));
+                }
+            }
 
             tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
         }

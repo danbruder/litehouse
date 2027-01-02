@@ -1,9 +1,9 @@
 use crate::backup::{BackupReport, RestoreReport};
 use crate::config::ClientConfig;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use bytes::Bytes;
-use futures_util::stream::BoxStream;
 use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
 use reqwest::Client;
 use serde::Deserialize;
 
@@ -118,9 +118,12 @@ impl ApiClient {
     {
         self.execute_request_with_response(build_request, |r| {
             Box::pin(async move {
-                r.json::<T>().await.map_err(|e| anyhow!("Failed to parse JSON: {}", e))
+                r.json::<T>()
+                    .await
+                    .map_err(|e| anyhow!("Failed to parse JSON: {}", e))
             })
-        }).await
+        })
+        .await
     }
 
     /// Helper to execute a request that returns text
@@ -130,16 +133,26 @@ impl ApiClient {
     {
         self.execute_request_with_response(build_request, |r| {
             Box::pin(async move {
-                r.text().await.map_err(|e| anyhow!("Failed to read response: {}", e))
+                r.text()
+                    .await
+                    .map_err(|e| anyhow!("Failed to read response: {}", e))
             })
-        }).await
+        })
+        .await
     }
 
     /// Generic helper to execute a request with the admin token attached
-    async fn execute_request_with_response<F, G, T>(&self, build_request: F, process_response: G) -> Result<T>
+    async fn execute_request_with_response<F, G, T>(
+        &self,
+        build_request: F,
+        process_response: G,
+    ) -> Result<T>
     where
         F: FnOnce(&Client, Option<String>) -> reqwest::RequestBuilder,
-        G: FnOnce(reqwest::Response) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<T>> + Send>>,
+        G: FnOnce(
+            reqwest::Response,
+        )
+            -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<T>> + Send>>,
     {
         let auth_header = self.get_auth_header()?;
         let request = build_request(&self.client, auth_header);
@@ -154,7 +167,10 @@ impl ApiClient {
         if response.status().is_success() {
             process_response(response).await
         } else {
-            let error = response.text().await.unwrap_or_else(|_| "Request failed".to_string());
+            let error = response
+                .text()
+                .await
+                .unwrap_or_else(|_| "Request failed".to_string());
             Err(anyhow!("Request failed: {}", error))
         }
     }
@@ -170,7 +186,8 @@ impl ApiClient {
         rotate_token: bool,
     ) -> Result<CreateAppResult> {
         let url = format!("{}/apps", self.config.base_url);
-        let payload = serde_json::json!({ "name": app_name, "repo": repo, "rotate_token": rotate_token });
+        let payload =
+            serde_json::json!({ "name": app_name, "repo": repo, "rotate_token": rotate_token });
 
         self.execute_request(|client, auth_header| {
             let mut req = client.post(&url).json(&payload);
@@ -178,7 +195,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     /// `POST /apps/launch` — create an app from a GitHub repo using the
@@ -212,7 +230,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -226,7 +245,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -240,7 +260,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -273,8 +294,7 @@ impl ApiClient {
 
         // 200 (succeeded) and 502 (failed, but with a structured body) both
         // carry a DeployResult; anything else is an unexpected failure.
-        if response.status().is_success() || response.status() == reqwest::StatusCode::BAD_GATEWAY
-        {
+        if response.status().is_success() || response.status() == reqwest::StatusCode::BAD_GATEWAY {
             response
                 .json::<DeployResult>()
                 .await
@@ -298,7 +318,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     /// An app's environment variables, values included.
@@ -311,7 +332,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     pub async fn set_env(
@@ -330,13 +352,18 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
 
     /// Mint a short-lived ship token for one app (admin token needed).
-    pub async fn mint_ship_token(&self, app_name: &str, hours: Option<u64>) -> Result<crate::api::ShipTokenResponse> {
+    pub async fn mint_ship_token(
+        &self,
+        app_name: &str,
+        hours: Option<u64>,
+    ) -> Result<crate::api::ShipTokenResponse> {
         let url = format!("{}/apps/{}/ship-token", self.config.base_url, app_name);
         let payload = serde_json::json!({ "hours": hours });
         self.execute_request(|client, auth_header| {
@@ -360,7 +387,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -376,7 +404,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -391,7 +420,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     /// Set (or replace) an app's HTTP health check path.
@@ -405,7 +435,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -420,7 +451,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         Ok(())
     }
@@ -435,7 +467,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     /// Fetch the status JSON for one app (`Some(name)`) or all apps
@@ -452,7 +485,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     pub async fn get_logs(&self, app_name: &str, lines: usize, follow: bool) -> Result<LogStream> {
@@ -505,7 +539,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     /// `GET /api/server/info`. Needs a valid admin token, so it doubles as
@@ -518,7 +553,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await
+        })
+        .await
     }
 
     /// `GET /server/health` — the server health & security checklist.
@@ -547,25 +583,29 @@ impl ApiClient {
             repo: Option<String>,
         }
         let url = format!("{}/apps/{}", self.config.base_url, app_name);
-        let app: AppRepo = self.execute_request(|client, auth_header| {
-            let mut req = client.get(&url);
-            if let Some(header) = auth_header {
-                req = req.header("Authorization", header);
-            }
-            req
-        }).await?;
+        let app: AppRepo = self
+            .execute_request(|client, auth_header| {
+                let mut req = client.get(&url);
+                if let Some(header) = auth_header {
+                    req = req.header("Authorization", header);
+                }
+                req
+            })
+            .await?;
         Ok(app.repo)
     }
 
     pub async fn get_docker_version(&self) -> Result<()> {
         let url = format!("{}/docker/version", self.config.base_url);
-        let version = self.execute_request_text(|client, auth_header| {
-            let mut req = client.get(&url);
-            if let Some(header) = auth_header {
-                req = req.header("Authorization", header);
-            }
-            req
-        }).await?;
+        let version = self
+            .execute_request_text(|client, auth_header| {
+                let mut req = client.get(&url);
+                if let Some(header) = auth_header {
+                    req = req.header("Authorization", header);
+                }
+                req
+            })
+            .await?;
 
         println!("Docker version: {}", version);
         Ok(())
@@ -596,7 +636,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         println!("S3 configuration saved successfully");
         println!("Daily backups will be uploaded to S3 bucket: {}", bucket);
@@ -643,7 +684,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         println!("S3 configuration deleted successfully");
         Ok(())
@@ -659,7 +701,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         println!("GHCR token saved successfully");
         Ok(())
@@ -701,7 +744,8 @@ impl ApiClient {
                 req = req.header("Authorization", header);
             }
             req
-        }).await?;
+        })
+        .await?;
 
         println!("GHCR token deleted successfully");
         Ok(())
@@ -784,7 +828,11 @@ impl ApiClient {
 
     /// `DELETE /users/:name` — remove an account and sign it out everywhere.
     pub async fn delete_user(&self, username: &str) -> Result<()> {
-        let url = format!("{}/users/{}", self.config.base_url, urlencoding::encode(username));
+        let url = format!(
+            "{}/users/{}",
+            self.config.base_url,
+            urlencoding::encode(username)
+        );
         self.execute_request_text(|client, auth_header| {
             let mut req = client.delete(&url);
             if let Some(header) = auth_header {
@@ -877,7 +925,10 @@ mod tests {
     fn setup_test_dirs() -> (TempDir, TempDir) {
         let data_dir = tempfile::tempdir().unwrap();
         let config_dir = tempfile::tempdir().unwrap();
-        let _ = config::set_test_dirs(data_dir.path().to_path_buf(), config_dir.path().to_path_buf());
+        let _ = config::set_test_dirs(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
         (data_dir, config_dir)
     }
 

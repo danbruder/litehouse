@@ -4,10 +4,10 @@ use tracing::{info, instrument};
 
 use crate::backup::{BLOB_MOUNT_PATH, BLOB_PATH_ENV_VAR};
 use crate::caddy;
-use crate::storage::{DEFAULT_STORAGE_URL, STORAGE_TOKEN_ENV_VAR, STORAGE_URL_ENV_VAR};
 use crate::db;
 use crate::docker;
 use crate::models::{App, AppState, EnvVar};
+use crate::storage::{DEFAULT_STORAGE_URL, STORAGE_TOKEN_ENV_VAR, STORAGE_URL_ENV_VAR};
 
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum StartError {
@@ -141,7 +141,10 @@ pub async fn start_container(
             )));
         }
         Err(e) => {
-            tracing::warn!("Failed to check image existence: {}. Attempting to start anyway.", e);
+            tracing::warn!(
+                "Failed to check image existence: {}. Attempting to start anyway.",
+                e
+            );
         }
         Ok(true) => {
             // Image exists, proceed
@@ -155,9 +158,15 @@ pub async fn start_container(
 
     // Start the app container
     tracing::info!("Running {} with image {}", &app.name, image_tag);
-    docker::run(&app.name, image_tag, env_vars, volume_binds, memory_limit_mb)
-        .await
-        .map_err(|e| StartError::AppStartFailed(e.to_string()))?;
+    docker::run(
+        &app.name,
+        image_tag,
+        env_vars,
+        volume_binds,
+        memory_limit_mb,
+    )
+    .await
+    .map_err(|e| StartError::AppStartFailed(e.to_string()))?;
 
     Ok(())
 }
@@ -216,7 +225,10 @@ mod tests {
     #[test]
     fn resolve_memory_limit_mb_uses_default_when_unset() {
         let env_vars = vec![];
-        assert_eq!(resolve_memory_limit_mb(&env_vars), docker::DEFAULT_APP_MEMORY_LIMIT_MB);
+        assert_eq!(
+            resolve_memory_limit_mb(&env_vars),
+            docker::DEFAULT_APP_MEMORY_LIMIT_MB
+        );
     }
 
     #[test]
@@ -228,7 +240,10 @@ mod tests {
     #[test]
     fn resolve_memory_limit_mb_falls_back_to_default_on_malformed_value() {
         let env_vars = vec![EnvVar::new("app-1", MEMORY_LIMIT_ENV_VAR, "not-a-number")];
-        assert_eq!(resolve_memory_limit_mb(&env_vars), docker::DEFAULT_APP_MEMORY_LIMIT_MB);
+        assert_eq!(
+            resolve_memory_limit_mb(&env_vars),
+            docker::DEFAULT_APP_MEMORY_LIMIT_MB
+        );
     }
 
     #[test]
@@ -251,20 +266,28 @@ mod tests {
     fn ensure_storage_env_vars_adds_url_and_token() {
         let env_vars = ensure_storage_env_vars(vec![], "app-1", "lhs_tok");
         assert_eq!(env_vars.len(), 2);
-        assert!(env_vars
-            .iter()
-            .any(|e| e.key == "LITEHOUSE_STORAGE_URL" && e.value == "http://litehouse-server:3030/api/storage"));
-        assert!(env_vars.iter().any(|e| e.key == "LITEHOUSE_STORAGE_TOKEN" && e.value == "lhs_tok"));
+        assert!(env_vars.iter().any(|e| e.key == "LITEHOUSE_STORAGE_URL"
+            && e.value == "http://litehouse-server:3030/api/storage"));
+        assert!(
+            env_vars
+                .iter()
+                .any(|e| e.key == "LITEHOUSE_STORAGE_TOKEN" && e.value == "lhs_tok")
+        );
     }
 
     #[test]
     fn ensure_storage_env_vars_respects_explicit_override() {
-        let explicit = EnvVar::new("app-1", "LITEHOUSE_STORAGE_URL", "http://example.test/api/storage");
+        let explicit = EnvVar::new(
+            "app-1",
+            "LITEHOUSE_STORAGE_URL",
+            "http://example.test/api/storage",
+        );
         let env_vars = ensure_storage_env_vars(vec![explicit], "app-1", "lhs_tok");
         assert_eq!(env_vars.len(), 2);
-        assert!(env_vars
-            .iter()
-            .any(|e| e.key == "LITEHOUSE_STORAGE_URL" && e.value == "http://example.test/api/storage"));
+        assert!(
+            env_vars.iter().any(|e| e.key == "LITEHOUSE_STORAGE_URL"
+                && e.value == "http://example.test/api/storage")
+        );
     }
 
     #[test]

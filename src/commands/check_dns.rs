@@ -10,10 +10,9 @@ pub async fn execute() -> Result<()> {
 
     // Load server config to get domain
     let config = ServerConfig::load()?;
-    let domain = config
-        .domain
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("No domain configured. Run 'lh install --domain <domain>' first."))?;
+    let domain = config.domain.as_ref().ok_or_else(|| {
+        anyhow::anyhow!("No domain configured. Run 'lh install --domain <domain>' first.")
+    })?;
 
     println!("\nChecking DNS configuration for domain: {}", domain);
     println!("{}", "=".repeat(60));
@@ -68,7 +67,10 @@ fn check_dns_record(hostname: &str, expected_ip: &str) -> Result<()> {
     let dns_command = if run_command("which dig").is_ok() {
         format!("dig +short {} A | head -1", hostname)
     } else {
-        format!("host -t A {} | grep 'has address' | awk '{{print $NF}}' | head -1", hostname)
+        format!(
+            "host -t A {} | grep 'has address' | awk '{{print $NF}}' | head -1",
+            hostname
+        )
     };
 
     match run_command(&dns_command) {
@@ -81,7 +83,10 @@ fn check_dns_record(hostname: &str, expected_ip: &str) -> Result<()> {
                 println!("     {} -> {}", hostname, expected_ip);
                 anyhow::bail!("DNS record not found for {}", hostname);
             } else if resolved_ip != expected_ip {
-                println!("   ✗ {} resolves to {} (expected: {})", hostname, resolved_ip, expected_ip);
+                println!(
+                    "   ✗ {} resolves to {} (expected: {})",
+                    hostname, resolved_ip, expected_ip
+                );
                 println!("\n   Required DNS configuration:");
                 println!("   Please update this A record in your DNS provider:");
                 println!("     {} -> {}", hostname, expected_ip);

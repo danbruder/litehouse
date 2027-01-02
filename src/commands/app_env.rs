@@ -3,7 +3,7 @@ use sqlx::{Pool, Sqlite};
 use tracing::{info, instrument};
 
 use crate::db;
-use crate::docker::{parse_publish_tcp_ports, PUBLISH_TCP_ENV_VAR};
+use crate::docker::{PUBLISH_TCP_ENV_VAR, parse_publish_tcp_ports};
 use crate::models::EnvVar;
 
 #[derive(Debug, thiserror::Error)]
@@ -56,7 +56,11 @@ async fn check_publish_tcp_ports(pool: &Pool<Sqlite>, app_id: &str, val: &str) -
         reason,
     };
     let ports = parse_publish_tcp_ports(val).map_err(invalid)?;
-    for other in db::app::get_all(pool).await?.iter().filter(|a| a.id != app_id) {
+    for other in db::app::get_all(pool)
+        .await?
+        .iter()
+        .filter(|a| a.id != app_id)
+    {
         let taken = db::env_var::get_by_app(pool, &other.id)
             .await?
             .iter()
@@ -64,7 +68,10 @@ async fn check_publish_tcp_ports(pool: &Pool<Sqlite>, app_id: &str, val: &str) -
             .and_then(|e| parse_publish_tcp_ports(&e.value).ok())
             .unwrap_or_default();
         if let Some(port) = ports.iter().find(|p| taken.contains(p)) {
-            return Err(invalid(format!("TCP port {port} is already used by app '{}'", other.name)));
+            return Err(invalid(format!(
+                "TCP port {port} is already used by app '{}'",
+                other.name
+            )));
         }
     }
     Ok(())
@@ -80,13 +87,18 @@ mod tests {
     async fn publish_tcp_ports_refuses_bad_and_taken_ports() {
         let pool = get_test_pool().await;
         for name in ["media", "other"] {
-            db::app::save(&pool, &App::new(name).unwrap()).await.unwrap();
+            db::app::save(&pool, &App::new(name).unwrap())
+                .await
+                .unwrap();
         }
         let set = |app: &'static str, val: &'static str| {
             let pool = pool.clone();
             async move { set_env(&pool, app, PUBLISH_TCP_ENV_VAR, val, false).await }
         };
-        assert!(matches!(set("media", "443").await, Err(AppEnvError::InvalidValue { .. })));
+        assert!(matches!(
+            set("media", "443").await,
+            Err(AppEnvError::InvalidValue { .. })
+        ));
         set("media", "7881").await.unwrap();
         // Setting an app's own ports again is fine; taking another's isn't.
         set("media", "7881,7883").await.unwrap();

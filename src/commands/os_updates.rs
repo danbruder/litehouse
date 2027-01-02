@@ -76,9 +76,15 @@ pub fn collect() -> OsUpdatesStatus {
     let timer_enabled = output("systemctl", &["is-enabled", "apt-daily-upgrade.timer"])
         .map(|s| s == "enabled")
         .unwrap_or(false);
-    let last_run_log = std::fs::read_to_string("/var/log/unattended-upgrades/unattended-upgrades.log")
-        .ok()
-        .and_then(|s| s.lines().rev().find(|l| !l.trim().is_empty()).map(str::to_string));
+    let last_run_log =
+        std::fs::read_to_string("/var/log/unattended-upgrades/unattended-upgrades.log")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .rev()
+                    .find(|l| !l.trim().is_empty())
+                    .map(str::to_string)
+            });
     let reboot_required = std::path::Path::new("/var/run/reboot-required").exists();
     let reboot_required_packages = std::fs::read_to_string("/var/run/reboot-required.pkgs")
         .map(|s| {
@@ -90,7 +96,11 @@ pub fn collect() -> OsUpdatesStatus {
         .unwrap_or_default();
 
     OsUpdatesStatus {
-        enabled: package_installed && periodic_enabled && update_lists && unattended_upgrade && timer_enabled,
+        enabled: package_installed
+            && periodic_enabled
+            && update_lists
+            && unattended_upgrade
+            && timer_enabled,
         package_installed,
         periodic_enabled,
         update_lists,
@@ -106,11 +116,7 @@ pub fn collect() -> OsUpdatesStatus {
 }
 
 fn yes_no(b: bool) -> &'static str {
-    if b {
-        "yes"
-    } else {
-        "no"
-    }
+    if b { "yes" } else { "no" }
 }
 
 fn print_status(s: &OsUpdatesStatus) {
@@ -118,19 +124,41 @@ fn print_status(s: &OsUpdatesStatus) {
         "Automatic OS security updates: {}",
         if s.enabled { "ENABLED" } else { "NOT ENABLED" }
     );
-    println!("  unattended-upgrades installed: {}", yes_no(s.package_installed));
+    println!(
+        "  unattended-upgrades installed: {}",
+        yes_no(s.package_installed)
+    );
     if !s.periodic_enabled {
         println!("  APT::Periodic::Enable:         0 (all periodic apt jobs disabled)");
     }
-    println!("  daily package list refresh:    {}", yes_no(s.update_lists));
-    println!("  daily unattended upgrade:      {}", yes_no(s.unattended_upgrade));
-    println!("  apt-daily-upgrade.timer:       {}", if s.timer_enabled { "enabled" } else { "not enabled" });
-    println!("  next upgrade run:              {}", s.timer_next_run.as_deref().unwrap_or("-"));
+    println!(
+        "  daily package list refresh:    {}",
+        yes_no(s.update_lists)
+    );
+    println!(
+        "  daily unattended upgrade:      {}",
+        yes_no(s.unattended_upgrade)
+    );
+    println!(
+        "  apt-daily-upgrade.timer:       {}",
+        if s.timer_enabled {
+            "enabled"
+        } else {
+            "not enabled"
+        }
+    );
+    println!(
+        "  next upgrade run:              {}",
+        s.timer_next_run.as_deref().unwrap_or("-")
+    );
     println!(
         "  automatic reboot:              {} (weekly reboot timer handles kernel updates)",
         s.automatic_reboot.as_deref().unwrap_or("unset")
     );
-    println!("  next weekly reboot:            {}", s.weekly_reboot_next_run.as_deref().unwrap_or("-"));
+    println!(
+        "  next weekly reboot:            {}",
+        s.weekly_reboot_next_run.as_deref().unwrap_or("-")
+    );
     if s.reboot_required {
         let pkgs = if s.reboot_required_packages.is_empty() {
             String::new()
@@ -141,7 +169,10 @@ fn print_status(s: &OsUpdatesStatus) {
     } else {
         println!("  reboot pending:                no");
     }
-    println!("  last log line:                 {}", s.last_run_log.as_deref().unwrap_or("-"));
+    println!(
+        "  last log line:                 {}",
+        s.last_run_log.as_deref().unwrap_or("-")
+    );
     if !s.enabled {
         println!("\nRun `lh os-updates enable` as root to turn them on.");
     }
@@ -170,7 +201,9 @@ pub fn enable() -> Result<()> {
     let s = collect();
     print_status(&s);
     if !s.enabled {
-        anyhow::bail!("unattended-upgrades was configured but still isn't fully enabled (see above)");
+        anyhow::bail!(
+            "unattended-upgrades was configured but still isn't fully enabled (see above)"
+        );
     }
     Ok(())
 }
