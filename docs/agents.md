@@ -1,9 +1,16 @@
 # Deploying with litehouse — guide for AI agents
 
-litehouse runs Docker apps on one server the user owns. GitHub Actions builds
-each app's image and pushes it to GHCR; the server pulls it, swaps the
-container, and serves it at `https://<app>.<domain>` with HTTPS. Each app's
-`/data` directory is backed up to S3 every night.
+litehouse runs apps on one server the user owns and serves each at
+`https://<app>.<domain>` with HTTPS. Each app's `/data` directory is backed
+up to S3 every night. The server never compiles anything. There are two ways
+to get a build onto it:
+
+- **Ship (no GitHub):** the app's git repo lives on litehouse. You build
+  the program where you are (a cloud session, a laptop) and `lh ship`
+  pushes the commit, uploads the build and deploys it. Section "Ship
+  without GitHub" below. Prefer this in a cloud session.
+- **GitHub Actions:** GitHub builds a Docker image and pushes it to GHCR,
+  and the server pulls it. Sections 1 to 5.
 
 You drive it with the `lh` CLI (or its MCP server, `lh mcp serve`). Every
 command is non-interactive. Read commands take `--json`, and exit codes mean
@@ -28,6 +35,89 @@ that matches the installed `lh`.
   `lh deploys <app> --wait --sha HEAD`. Without `--sha`, you wait on the
   newest deploy, which right after a push is still the *previous* one, so
   you'd see its old result.
+
+## Ship without GitHub
+
+Every app has a git repo on litehouse at `https://admin.<domain>/git/<app>.git`
+(backed up to S3 on every push). `lh ship <app>`, run at the repo root:
+
+1. pushes `HEAD` to that repo (it refuses a dirty tree unless `--allow-dirty`),
+2. runs `[build] command` from `litehouse.toml` with `sh -c`, with
+   `LITEHOUSE_SHA` and `LITEHOUSE_OUT` (the absolute `[build] out` dir,
+   default `dist`) set,
+3. packs that dir as `/app`, uploads it, and the server runs it on a small
+   base image (no `docker build`, no registry),
+4. waits for the deploy and exits 0 only if it succeeded.
+
+### Access from a cloud session
+
+With the remote MCP connector, call `ship_access {app_name}` (add
+`create: true` for a brand-new app). It returns a token that only works for
+that app's repo and builds, expires in 8 hours (at most 24), and the
+commands to run:
+
+```sh
+curl -fsSL https://admin.<domain>/install-cli.sh | sh   # the server serves its own lh
+export LITEHOUSE_URL=https://admin.<domain>
+export LITEHOUSE_TOKEN=<token from ship_access>
+lh repo clone <app>         # or, in an existing checkout: lh repo remote <app>
+```
+
+Keep the token in the environment: don't write it into files or commit it.
+`lh` is git's credential helper for the server, so the token never lands in
+a URL or `.git/config`. With the admin token (after `lh connect`),
+`lh ship-token <app>` mints the same token, and `lh create <app> --no-github`
+registers a new app with no repo on GitHub.
+
+### `litehouse.toml`
+
+```toml
+[build]                      # read by lh ship on your machine
+command = "scripts/build.sh" # must leave the program in $LITEHOUSE_OUT
+out = "dist"                 # packed as /app
+
+[run]                        # read by the server, from the pushed commit
+command = ["/app/myapp", "serve"]   # exec form; the program must be under /app/
+port = 8080                  # listens on 0.0.0.0
+# base = "gcr.io/distroless/cc-debian12"   # the default (glibc 2.36, CA certs, no shell)
+# user = "10001"             # default: the base image's (root on distroless)
+```
+
+- **Build a static binary.** For Rust: `rustup target add
+  x86_64-unknown-linux-musl`, `apt-get install -y musl-tools` when a crate
+  compiles C (bundled SQLite, ring), then
+  `CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target
+  x86_64-unknown-linux-musl`. A glibc binary built on a newer distro fails
+  on the base image; `lh ship` warns about a dynamic binary.
+- **Keep it small.** Set `strip = true` in `[profile.release]`; `lh ship`
+  warns about an unstripped binary. Embed static assets or put them in
+  `out` next to the program.
+- Everything under "What the app must look like" applies except the
+  Dockerfile: env vars come from `lh env`, data lives in `/data`.
+- The last 3 builds stay on the server and the last 10 in S3, so a
+  rollback never rebuilds: `lh deploy <app> --image
+  litehouse-artifact/<app>:<sha>`. `GET /api/apps/<app>/artifacts` lists
+  them.
+
+Other flags: `--skip-build` (ship what's already in `out`), `--no-push`,
+`--no-deploy` (upload only).
+
+### Moving an app off GitHub Actions
+
+1. `lh repo import <app> --from https://github.com/<owner>/<repo>` (or
+   `lh repo remote <app>` in a full checkout, then `git push litehouse
+   main`). Shallow clones can't be pushed; run `git fetch --unshallow`
+   first.
+2. Add `litehouse.toml` and a build script that reproduces what the
+   Dockerfile built. Carry over the Dockerfile's `ENV` values with
+   `lh env` (only those the app doesn't already default), and set `user`
+   to the Dockerfile's `USER` so files it wrote under `/data` stay
+   writable and rolling back to the old image still works.
+3. `lh ship <app>`, then check the app (section 5).
+4. Delete `.github/workflows/litehouse-deploy.yml` so GitHub stops
+   deploying over it, and rotate the old deploy hook token by asking the
+   user first. Keep the Dockerfile if a rollback to the old image might
+   be wanted.
 
 ## 1. Preflight
 
@@ -183,7 +273,7 @@ and `LITEHOUSE_TOKEN`. The tools match the commands above: `create_app`,
 `list_deploys`, `deploy`, `logs`, `env_set`, `env_list` (keys only unless `reveal: true`), `app_status`, `list_apps`,
 `start_app`, `stop_app`, `delete_app`, the `*_domain` tools, `backup_status`,
 `run_backup`, `server_health` (the server's health & security checklist,
-also `lh server-health`), and `agent_guide`, which returns this guide. After a push,
+also `lh server-health`), `ship_access` (see "Ship without GitHub"), and `agent_guide`, which returns this guide. After a push,
 call `list_deploys` with `wait: true` and `sha: "HEAD"`. It returns an
 error result unless that commit's deploy succeeded.
 

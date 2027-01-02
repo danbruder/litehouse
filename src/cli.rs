@@ -115,6 +115,12 @@ enum Commands {
         #[arg(long)]
         rotate_token: bool,
 
+        /// Register the app without GitHub: no repo, workflow or secret.
+        /// Deploy it with `lh ship` from its litehouse git repo
+        /// (`lh repo clone <app>` or `lh repo remote <app>`).
+        #[arg(long, conflicts_with_all = ["repo", "rotate_token"])]
+        no_github: bool,
+
         /// Print a single machine-readable JSON object instead of human
         /// text, and never fall back to interactive GitHub device-flow
         /// login.
@@ -734,9 +740,16 @@ pub async fn run() -> Result<()> {
             match cli.command {
                 Commands::Create {
                     app_name,
+                    no_github: true,
+                    json,
+                    ..
+                } => run_create_without_github(&api_client, &app_name, json).await,
+                Commands::Create {
+                    app_name,
                     repo,
                     rotate_token,
                     json,
+                    ..
                 } => run_create(&api_client, &config, &app_name, repo, rotate_token, json).await,
                 Commands::Start { app_name } => {
                     api_client.start_app(&app_name).await?;
@@ -1222,6 +1235,29 @@ fn print_deploys(deploys: &[crate::api_client::DeployListItem], json: bool) -> R
 /// signature litehouse v2 UX — register the app on the server, commit a
 /// deploy workflow to the GitHub repo, and set the deploy-token secret, so
 /// that `git push` is the entire deploy story from then on.
+/// `lh create <app> --no-github`: just the server half. The deploy token
+/// the server returns isn't shown; `lh ship` uses the admin token or a ship
+/// token instead.
+async fn run_create_without_github(api_client: &ApiClient, app_name: &str, json: bool) -> Result<()> {
+    let created = api_client.create_app(app_name, None, false).await?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({
+                "name": created.name,
+                "url": created.url,
+                "repo": null,
+            }))?
+        );
+    } else {
+        println!("App '{}' created", created.name);
+        println!("  URL: {}", created.url);
+        println!("Next: `lh repo remote {app_name}` in your repo (or `lh repo clone {app_name}`),");
+        println!("add litehouse.toml, then `lh ship {app_name}`.");
+    }
+    Ok(())
+}
+
 async fn run_create(
     api_client: &ApiClient,
     config: &ClientConfig,

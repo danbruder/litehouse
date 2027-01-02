@@ -60,6 +60,12 @@ pub struct RunConfig {
     /// Base image to run on; [`DEFAULT_BASE_IMAGE`] when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
+    /// User to run as (`10001`, `10001:10001` or a name the base image
+    /// knows); the base image's default (root for distroless) when absent.
+    /// Set it to the user an app's old Dockerfile used, so files it wrote
+    /// under `/data` stay writable and rolling back to that image works.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
 }
 
 impl RunConfig {
@@ -94,6 +100,15 @@ pub fn parse_litehouse_toml(text: &str) -> Result<RunConfig> {
         && (base.is_empty() || base.starts_with('-') || base.chars().any(char::is_whitespace))
     {
         bail!("litehouse.toml: run.base is not an image reference");
+    }
+    if let Some(user) = &run.user
+        && (user.is_empty()
+            || user.starts_with('-')
+            || !user
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | '.')))
+    {
+        bail!("litehouse.toml: run.user must be a uid, uid:gid or user name");
     }
     Ok(run)
 }
@@ -524,6 +539,7 @@ pub async fn materialize(
         image: Some(base.clone()),
         entrypoint: Some(meta.run.command.clone()),
         working_dir: Some("/app".to_string()),
+        user: meta.run.user.clone(),
         exposed_ports: Some(HashMap::from([(port_key, HashMap::new())])),
         labels: Some(labels),
         ..Default::default()
@@ -594,6 +610,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(with_base.base_image(), "alpine:3.24");
+        let with_user = parse_litehouse_toml(
+            "[run]\ncommand = [\"/app/up\"]\nport = 8080\nuser = \"10001:10001\"\n",
+        )
+        .unwrap();
+        assert_eq!(with_user.user.as_deref(), Some("10001:10001"));
 
         for bad in [
             "[run]\ncommand = []\nport = 80\n",
@@ -602,6 +623,8 @@ mod tests {
             "[run]\ncommand = [\"/app/x\"]\nport = 0\n",
             "[run]\ncommand = [\"/app/x\"]\nport = 70000\n",
             "[run]\ncommand = [\"/app/x\"]\nport = 80\nbase = \"--privileged\"\n",
+            "[run]\ncommand = [\"/app/x\"]\nport = 80\nuser = \"root; rm\"\n",
+            "[run]\ncommand = [\"/app/x\"]\nport = 80\nuser = \"\"\n",
             "no run table",
         ] {
             assert!(parse_litehouse_toml(bad).is_err(), "{bad}");
@@ -664,6 +687,7 @@ mod tests {
                 command: vec!["/app/up".into()],
                 port: 80,
                 base: None,
+                user: None,
             },
             uploaded_at: at.into(),
         }
