@@ -183,7 +183,7 @@ pub async fn execute(
             phase7_server_configuration(&domain_for_config, admin_subdomain_for_config.as_deref())
         });
 
-        let logrotate_handle = tokio::task::spawn_blocking(move || phase8_log_rotation());
+        let logrotate_handle = tokio::task::spawn_blocking(phase8_log_rotation);
 
         let litehouse_result = litehouse_handle
             .await
