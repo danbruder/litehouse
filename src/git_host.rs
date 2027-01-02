@@ -14,6 +14,14 @@
 //! A push triggers no build or deploy. It schedules a backup of the repo to
 //! S3 (`git/<app>/latest.bundle`, see `crate::backup::schedule_repo_backup`),
 //! so work from a short-lived session is safe minutes after it's pushed.
+//!
+//! **main is guarded.** A `pre-receive` hook ([`MAIN_GUARD_HOOK`], written
+//! into every repo) refuses pushes that move or delete the default branch
+//! once it exists. It only moves when `lh ship` deploys a commit that
+//! contains it: `lh ship` pushes to `refs/litehouse/ships/<sha>`, and after
+//! the deploy succeeds the server fast-forwards main with
+//! [`advance_main`]. So main is always code that passed its checks and ran.
+//! Creating main in an empty repo (`lh repo import`) is still allowed.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -105,7 +113,7 @@ pub fn repo_path(app_name: &str) -> Result<PathBuf> {
 /// Create the app's bare repo if it doesn't exist yet.
 pub async fn ensure_bare_repo(path: &Path) -> Result<()> {
     if path.join("HEAD").exists() {
-        return Ok(());
+        return ensure_main_guard(path).await;
     }
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent)
@@ -125,6 +133,155 @@ pub async fn ensure_bare_repo(path: &Path) -> Result<()> {
     // Keep the repo compact; this box has little RAM, so cap pack memory.
     run_git(&["config", "pack.windowMemory", "64m"], Some(path), None).await?;
     info!("created bare repo {}", path.display());
+    ensure_main_guard(path).await
+}
+
+/// Where `lh ship` pushes the commit it ships. Not a branch, so clones
+/// don't fetch it; the server deletes it once main contains the commit.
+pub const SHIP_REF_PREFIX: &str = "refs/litehouse/ships/";
+
+/// The `pre-receive` hook that keeps main moving only through `lh ship`.
+/// git runs it in the bare repo with one `old new ref` line per update.
+pub const MAIN_GUARD_HOOK: &str = r#"#!/bin/sh
+# Installed by litehouse (src/git_host.rs). Do not edit: it is rewritten.
+# The default branch only moves when `lh ship` passes its checks and the
+# deploy succeeds; the server then fast-forwards it. Creating it in an
+# empty repo is fine.
+main=$(git symbolic-ref -q HEAD || echo refs/heads/main)
+status=0
+while read -r old new ref; do
+  [ "$ref" = "$main" ] || continue
+  case "$old" in
+    *[!0]*) ;;
+    *) continue ;;
+  esac
+  branch=${main#refs/heads/}
+  echo "litehouse: $branch only moves through \`lh ship\` (checks, build, healthy deploy)." >&2
+  echo "litehouse: push your work to a branch instead:  git push origin HEAD:refs/heads/my-change" >&2
+  echo "litehouse: then ship it:  lh ship <app>   (an old lh? update it: curl -fsSL <server>/install-cli.sh | sh)" >&2
+  status=1
+done
+exit $status
+"#;
+
+/// Write [`MAIN_GUARD_HOOK`] into the repo (repos made before it existed
+/// get it on their next request).
+pub async fn ensure_main_guard(repo: &Path) -> Result<()> {
+    let hooks = repo.join("hooks");
+    let hook = hooks.join("pre-receive");
+    if tokio::fs::read_to_string(&hook).await.ok().as_deref() == Some(MAIN_GUARD_HOOK) {
+        return Ok(());
+    }
+    tokio::fs::create_dir_all(&hooks)
+        .await
+        .with_context(|| format!("failed to create {}", hooks.display()))?;
+    let tmp = hooks.join("pre-receive.litehouse-tmp");
+    tokio::fs::write(&tmp, MAIN_GUARD_HOOK).await?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).await?;
+    }
+    tokio::fs::rename(&tmp, &hook)
+        .await
+        .with_context(|| format!("failed to install {}", hook.display()))?;
+    Ok(())
+}
+
+async fn git_stdout(repo: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(repo)
+        .stderr(Stdio::null())
+        .output()
+        .await
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The repo's default branch as a full ref (`refs/heads/main` unless HEAD
+/// says otherwise, e.g. a migrated `master`).
+pub async fn default_branch(repo: &Path) -> String {
+    git_stdout(repo, &["symbolic-ref", "-q", "HEAD"])
+        .await
+        .filter(|r| r.starts_with("refs/heads/"))
+        .unwrap_or_else(|| "refs/heads/main".into())
+}
+
+/// The commit the default branch points at, if it exists yet.
+pub async fn main_commit(repo: &Path) -> Option<String> {
+    let branch = default_branch(repo).await;
+    git_stdout(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "-q",
+            &format!("{branch}^{{commit}}"),
+        ],
+    )
+    .await
+    .filter(|s| !s.is_empty())
+}
+
+/// Why `sha` can't become main: main has commits it doesn't contain.
+/// `None` when main doesn't exist yet or `sha` already contains it.
+pub async fn fast_forward_problem(repo: &Path, sha: &str) -> Option<String> {
+    let main = main_commit(repo).await?;
+    if main == sha {
+        return None;
+    }
+    let contains = Command::new("git")
+        .args(["merge-base", "--is-ancestor", &main, sha])
+        .current_dir(repo)
+        .stderr(Stdio::null())
+        .status()
+        .await
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if contains {
+        return None;
+    }
+    let branch = default_branch(repo).await;
+    let branch = branch.trim_start_matches("refs/heads/");
+    Some(format!(
+        "{branch} is at {} and commit {} doesn't contain it, so shipping it would drop work. \
+         Fetch and merge (or rebase onto) {branch} first: git fetch origin && git merge origin/{branch}, \
+         then lh ship again",
+        &main[..12.min(main.len())],
+        &sha[..12.min(sha.len())]
+    ))
+}
+
+/// After a successful ship deploy: fast-forward the default branch to
+/// `sha` (or create it) and drop the ship ref. Refuses anything but a
+/// fast-forward, and races with another update fail rather than clobber.
+pub async fn advance_main(repo: &Path, sha: &str) -> Result<()> {
+    if let Some(problem) = fast_forward_problem(repo, sha).await {
+        return Err(anyhow!(problem));
+    }
+    let branch = default_branch(repo).await;
+    let old = main_commit(repo)
+        .await
+        .unwrap_or_else(|| "0".repeat(sha.len()));
+    if old != sha {
+        run_git(
+            &["update-ref", "-m", "lh ship", &branch, sha, &old],
+            Some(repo),
+            None,
+        )
+        .await
+        .context("failed to move the default branch")?;
+    }
+    let ship_ref = format!("{SHIP_REF_PREFIX}{sha}");
+    if git_stdout(repo, &["rev-parse", "--verify", "-q", &ship_ref])
+        .await
+        .is_some()
+    {
+        run_git(&["update-ref", "-d", &ship_ref], Some(repo), None).await?;
+    }
     Ok(())
 }
 
@@ -809,6 +966,100 @@ mod tests {
         assert!(restore_from_bundle(&bundle, &restored).await.is_err());
     }
 
+    fn git_sync(dir: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@example.com")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@example.com")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// main moves only forward through `advance_main`, which also drops
+    /// the ship ref; the hook is installed and refuses a direct push.
+    #[tokio::test]
+    async fn main_only_fast_forwards() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bare = tmp.path().join("app.git");
+        ensure_bare_repo(&bare).await.unwrap();
+        let hook = std::fs::read_to_string(bare.join("hooks/pre-receive")).unwrap();
+        assert_eq!(hook, MAIN_GUARD_HOOK);
+
+        let work = tmp.path().join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        git_sync(&work, &["init", "-q", "-b", "main"]);
+        git_sync(&work, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let one = git_sync(&work, &["rev-parse", "HEAD"]);
+        let bare_s = bare.to_str().unwrap();
+        // Creating main in an empty repo is allowed (lh repo import).
+        git_sync(&work, &["push", "-q", bare_s, "main"]);
+        assert_eq!(main_commit(&bare).await.as_deref(), Some(one.as_str()));
+
+        git_sync(&work, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        let two = git_sync(&work, &["rev-parse", "HEAD"]);
+        let refused = std::process::Command::new("git")
+            .args(["push", "-q", bare_s, "main"])
+            .current_dir(&work)
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "the hook refuses moving main");
+        git_sync(
+            &work,
+            &[
+                "push",
+                "-q",
+                bare_s,
+                &format!("HEAD:{SHIP_REF_PREFIX}{two}"),
+            ],
+        );
+        assert_eq!(fast_forward_problem(&bare, &two).await, None);
+        advance_main(&bare, &two).await.unwrap();
+        assert_eq!(main_commit(&bare).await.as_deref(), Some(two.as_str()));
+        assert!(
+            git_stdout(
+                &bare,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "-q",
+                    &format!("{SHIP_REF_PREFIX}{two}")
+                ]
+            )
+            .await
+            .is_none(),
+            "the ship ref is dropped once main has it"
+        );
+
+        // A commit that doesn't contain main can't become main.
+        git_sync(&work, &["checkout", "-q", "--orphan", "stray"]);
+        git_sync(&work, &["commit", "-q", "--allow-empty", "-m", "stray"]);
+        let stray = git_sync(&work, &["rev-parse", "HEAD"]);
+        git_sync(
+            &work,
+            &[
+                "push",
+                "-q",
+                bare_s,
+                &format!("HEAD:{SHIP_REF_PREFIX}{stray}"),
+            ],
+        );
+        let problem = fast_forward_problem(&bare, &stray).await.unwrap();
+        assert!(problem.contains("doesn't contain it"), "{problem}");
+        assert!(advance_main(&bare, &stray).await.is_err());
+        assert_eq!(main_commit(&bare).await.as_deref(), Some(two.as_str()));
+        // Shipping an older commit would move main back: refused.
+        assert!(fast_forward_problem(&bare, &one).await.is_some());
+    }
+
     /// Run the router on a real socket and drive it with the git CLI:
     /// push, clone over protocol v0 and v2, fetch, and the auth rules.
     #[tokio::test]
@@ -909,7 +1160,10 @@ mod tests {
         let out = git(work.clone(), s(&["ls-remote", &url("lh:admin@", "other")])).await;
         assert!(!out.status.success());
 
-        // A second commit, pushed by the admin token.
+        let head =
+            String::from_utf8(git(work.clone(), s(&["rev-parse", "HEAD"])).await.stdout).unwrap();
+        // A second commit: main is guarded, so even the admin token can't
+        // move it with a push (only `lh ship` does), but a branch is fine.
         std::fs::write(work.join("b.txt"), "two").unwrap();
         git(work.clone(), s(&["add", "."])).await;
         git(work.clone(), s(&["commit", "-q", "-m", "two"])).await;
@@ -918,13 +1172,27 @@ mod tests {
             s(&["push", "-q", &url("lh:admin@", "up"), "main"]),
         )
         .await;
+        assert!(!out.status.success(), "main must not move by push");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("only moves through"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let out = git(
+            work.clone(),
+            s(&[
+                "push",
+                "-q",
+                &url("lh:admin@", "up"),
+                "HEAD:refs/heads/work",
+            ]),
+        )
+        .await;
         assert!(
             out.status.success(),
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        let head =
-            String::from_utf8(git(work.clone(), s(&["rev-parse", "HEAD"])).await.stdout).unwrap();
 
         for version in ["0", "2"] {
             let dest = tmp.path().join(format!("clone-v{version}"));
@@ -950,6 +1218,13 @@ mod tests {
             assert_eq!(got, head, "protocol v{version}");
             assert!(dest.join("f199.txt").exists());
         }
+        // Deleting main is refused too.
+        let out = git(
+            work.clone(),
+            s(&["push", "-q", &url("lh:admin@", "up"), ":main"]),
+        )
+        .await;
+        assert!(!out.status.success(), "main must not be deleted by push");
         // Force-free history rewrite is refused: a non-fast-forward push fails.
         git(work.clone(), s(&["reset", "-q", "--hard", "HEAD~1"])).await;
         std::fs::write(work.join("c.txt"), "diverge").unwrap();

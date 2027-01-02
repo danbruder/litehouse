@@ -42,13 +42,21 @@ that matches the installed `lh`.
 Every app has a git repo on litehouse at `https://admin.<domain>/git/<app>.git`
 (backed up to S3 on every push). `lh ship <app>`, run at the repo root:
 
-1. pushes `HEAD` to that repo (it refuses a dirty tree unless `--allow-dirty`),
-2. runs `[build] command` from `litehouse.toml` with `sh -c`, with
-   `LITEHOUSE_SHA` and `LITEHOUSE_OUT` (the absolute `[build] out` dir,
-   default `dist`) set,
-3. packs that dir as `/app`, uploads it, and the server runs it on a small
+1. refuses a dirty tree (unless `--allow-dirty`) and a commit that doesn't
+   contain the server's `main` (shipping it would drop work),
+2. runs `[check] command` from `litehouse.toml` (the app's tests) and
+   stops if it fails, before anything is pushed or built,
+3. pushes `HEAD` to that repo (to `refs/litehouse/ships/<sha>`, plus your
+   branch if you're on one other than `main`),
+4. runs `[build] command` with `sh -c`, with `LITEHOUSE_SHA` and
+   `LITEHOUSE_OUT` (the absolute `[build] out` dir, default `dist`) set,
+5. packs that dir as `/app`, uploads it, and the server runs it on a small
    base image (no `docker build`, no registry),
-4. waits for the deploy and exits 0 only if it succeeded.
+6. waits for the deploy and exits 0 only if it succeeded. The server calls
+   a deploy a success only once the new version is healthy (otherwise it
+   puts the previous version back), and then moves `main` to the commit.
+
+See "Checks, main and rollback" below for what each guard does.
 
 ### Access from a cloud session
 
@@ -83,21 +91,26 @@ repo attached) begins like this:
 
 1. `ship_access {app_name}`, run its `setup` lines, then `lh repo clone
    <app>` and `cd <app>`. Read the app's `CLAUDE.md`.
-2. Work on a branch; `git push origin <branch>` saves it. Don't push
-   `main` yourself.
-3. To deploy, check out `main` at your commit and run `lh ship <app>`.
-   It pushes `main` itself, so the litehouse `main` only moves through a
-   ship and is always what's running.
+2. Work on a branch; `git push origin <branch>` saves it. The server
+   refuses a push to `main`.
+3. To deploy, run `lh ship <app>` from your branch (or from a local `main`
+   with your commits). It runs the checks, ships, and once the deploy is
+   healthy the server fast-forwards `main` to your commit. Afterwards
+   `git fetch origin` shows it; `git checkout main && git merge --ff-only
+   origin/main` brings a local `main` up.
 
-There are no pull requests or CI on litehouse, so run the app's tests in
-your session before `lh ship`. The token expires after 8 hours; call `ship_access`
-again for a new one. If git prints `expected 'acknowledgments', received
+There are no pull requests or CI on litehouse: the app's `[check]` command
+is its CI, and `lh ship` runs it in your session. The token expires after 8
+hours; call `ship_access` again for a new one. If git prints `expected 'acknowledgments', received
 'packfile'` on push, it's harmless (`git -c push.negotiate=false push`
 avoids it).
 
 ### `litehouse.toml`
 
 ```toml
+[check]                      # read by lh ship; must pass before anything ships
+command = "cargo test"       # sh -c at the repo root; several steps: "a && b"
+
 [build]                      # read by lh ship on your machine
 command = "scripts/build.sh" # must leave the program in $LITEHOUSE_OUT
 out = "dist"                 # packed as /app
@@ -126,7 +139,46 @@ port = 8080                  # listens on 0.0.0.0
   them.
 
 Other flags: `--skip-build` (ship what's already in `out`), `--no-push`,
-`--no-deploy` (upload only).
+`--no-deploy` (upload only). There is no flag to skip the checks.
+
+### Checks, main and rollback
+
+Three guards keep a broken change from going live or getting lost. The
+checks run in your session (a Claude cloud session, a laptop), never on
+the litehouse server.
+
+- **Checks before shipping.** `[check] command` is the app's test suite
+  (tests, lints, a frontend build: whatever should block a bad deploy). `lh
+  ship` runs it first and ships nothing if it fails. When a commit's
+  `litehouse.toml` has a `[check]`, the server refuses a deploying upload
+  that doesn't say the checks passed (an old `lh`, a hand-rolled `curl`).
+  An app with no `[check]` still ships, with a warning: add one. Don't
+  weaken or delete a test to get a ship through; fix the code, or ask the
+  user.
+- **`main` moves only through a ship.** A `git push` that moves or deletes
+  `main` is refused by the server, for every token, admin included
+  (creating `main` in an empty repo, as `lh repo import` does, is fine).
+  `lh ship` pushes to `refs/litehouse/ships/<sha>`, and the server
+  fast-forwards `main` after a healthy deploy. A commit that doesn't
+  contain `main` is refused (409) before it deploys: `git fetch origin &&
+  git merge origin/main` (or rebase), then ship again. So `main` is always
+  code that passed its checks and ran, and two sessions can't overwrite
+  each other's work.
+- **Automatic rollback.** After starting the new version, the server waits
+  up to 60 seconds for it to be healthy: the container keeps running and
+  its port accepts connections, or `GET` of its health check path (`lh
+  health-check set <app> /healthz`) answers 2xx or 3xx. If it doesn't, the
+  server puts the previous image back and the deploy fails with the reason
+  and the last lines of the log (`lh deploys <app>`). This applies to every
+  deploy, GitHub ones included. Per app: `lh env <app>
+  LITEHOUSE_HEALTH_TIMEOUT_SECS 180` for a slow starter,
+  `LITEHOUSE_HEALTH_CHECK off` for an app that doesn't listen on its port.
+  A rollback doesn't undo database migrations the new version ran, so keep
+  migrations backward compatible.
+
+What's still trust: the server can't see your checks run, so it takes
+`lh ship`'s word that they passed. An image rollback (`lh deploy <app>
+--image ...`) doesn't run checks or move `main`.
 
 ### Moving an app off GitHub Actions
 
@@ -141,7 +193,8 @@ Other flags: `--skip-build` (ship what's already in `out`), `--no-push`,
    to the Dockerfile's `USER` so files it wrote under `/data` stay
    writable and rolling back to the old image still works.
 4. Delete `.github/workflows/litehouse-deploy.yml`. Keep the Dockerfile if
-   a rollback to the old image might be wanted.
+   a rollback to the old image might be wanted. Move what the old GitHub
+   CI ran (tests, lints) into `[check] command`.
 5. Commit on `main` and `lh ship <app>`, then check the app (section 5).
    Roll back with `lh deploy <app> --image <old image>` if it's wrong.
 6. Say in the app's `CLAUDE.md` that its repo lives on litehouse and

@@ -165,6 +165,36 @@ fn meta_path(dir: &Path, sha: &str) -> PathBuf {
 /// `[run]` from `litehouse.toml` at commit `sha` in the app's repo. Fails
 /// when the commit isn't there, so only pushed code can be deployed.
 pub async fn run_config_at(app: &str, sha: &str) -> Result<RunConfig> {
+    parse_litehouse_toml(&litehouse_toml_at(app, sha).await?)
+}
+
+/// `[check] command` from `litehouse.toml` at commit `sha`, if it has one.
+/// When it does, a deploy through `lh ship` must say the checks passed.
+pub async fn check_command_at(app: &str, sha: &str) -> Result<Option<String>> {
+    Ok(check_command(&litehouse_toml_at(app, sha).await?))
+}
+
+/// `[check] command` of a litehouse.toml (blank counts as none).
+pub fn check_command(text: &str) -> Option<String> {
+    #[derive(Deserialize, Default)]
+    struct Check {
+        command: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct WithCheck {
+        #[serde(default)]
+        check: Check,
+    }
+    toml::from_str::<WithCheck>(text)
+        .ok()?
+        .check
+        .command
+        .filter(|c| !c.trim().is_empty())
+}
+
+/// The text of `litehouse.toml` at commit `sha` in the app's repo. Fails
+/// when the commit isn't there, so only pushed code can be deployed.
+async fn litehouse_toml_at(app: &str, sha: &str) -> Result<String> {
     if !valid_sha(sha) {
         bail!("'{sha}' is not a full commit sha");
     }
@@ -191,7 +221,7 @@ pub async fn run_config_at(app: &str, sha: &str) -> Result<RunConfig> {
     if !out.status.success() {
         bail!("commit {sha} has no litehouse.toml at the repo root");
     }
-    parse_litehouse_toml(&String::from_utf8_lossy(&out.stdout))
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Check a tarball: gzip, every entry under `app/` with no `..`, only
