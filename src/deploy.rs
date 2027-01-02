@@ -99,12 +99,16 @@ async fn do_deploy(
     image: &str,
     deploy_id: &str,
 ) -> Result<()> {
-    db::deploy::append_log(pool, deploy_id, &format!("Pulling image {image}")).await?;
     let ghcr_token = db::system_config::get_ghcr_token(pool).await?;
-    docker::pull(docker_conn, image, ghcr_token.as_deref())
-        .await
-        .context("failed to pull image")?;
-    db::deploy::append_log(pool, deploy_id, "Image pulled").await?;
+    if crate::artifacts::parse_image_tag(image).is_some() {
+        db::deploy::append_log(pool, deploy_id, &format!("Building image {image} from its artifact")).await?;
+        crate::artifacts::ensure_image(pool, docker_conn, image, None).await?;
+        db::deploy::append_log(pool, deploy_id, "Image ready").await?;
+    } else {
+        db::deploy::append_log(pool, deploy_id, &format!("Pulling image {image}")).await?;
+        crate::artifacts::ensure_image(pool, docker_conn, image, ghcr_token.as_deref()).await?;
+        db::deploy::append_log(pool, deploy_id, "Image pulled").await?;
+    }
     docker::ensure_image_matches_host(docker_conn, image).await?;
 
     let exposed_port = docker::get_exposed_port(image)

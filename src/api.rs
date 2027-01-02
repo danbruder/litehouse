@@ -49,6 +49,7 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/apps/:name/logs", get(get_logs))
         .route("/apps/:name/deploy", post(deploy_app))
         .route("/apps/:name/deploys", get(list_deploys))
+        .route("/apps/:name/artifacts", get(list_artifacts))
         .route("/apps/:name/env", post(set_env))
         .route("/apps/:name/env", get(get_env))
         .route("/apps/:name/domains", get(list_domains))
@@ -94,6 +95,9 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
 
     let public_routes = Router::new()
         .route("/hooks/deploy", post(hook_deploy))
+        // Prebuilt artifacts (see crate::artifacts), authenticated by the
+        // admin token or the app's deploy token.
+        .route("/apps/:name/artifacts/:sha", axum::routing::put(put_artifact))
         // App object storage, authenticated per app by its storage token
         // (LITEHOUSE_STORAGE_TOKEN) — see `crate::storage`.
         .route("/storage/presign", post(storage_presign))
@@ -711,6 +715,116 @@ async fn hook_deploy(
             }),
         )
             .into_response(),
+        Err(e) => internal(e).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct PutArtifactQuery {
+    /// Deploy the artifact right after storing it.
+    #[serde(default)]
+    deploy: bool,
+}
+
+#[derive(serde::Serialize)]
+struct PutArtifactResponse {
+    artifact: crate::artifacts::ArtifactMeta,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deploy: Option<DeployResponse>,
+}
+
+/// `PUT /api/apps/:name/artifacts/:sha[?deploy=true]`: store a prebuilt
+/// `.tar.gz` for a commit that's in the app's litehouse repo, optionally
+/// deploy it, then copy it to S3 in the background. Auth: the admin token
+/// or the app's deploy token, as a bearer. An optional `X-Artifact-Sha256`
+/// header is checked against the upload.
+async fn put_artifact(
+    State(state): State<Arc<RwLock<AppState>>>,
+    Path((name, sha)): Path<(String, String)>,
+    Query(query): Query<PutArtifactQuery>,
+    headers: axum::http::HeaderMap,
+    axum::extract::RawBody(body): axum::extract::RawBody,
+) -> impl IntoResponse {
+    let (pool, docker, locks, admin_hash) = {
+        let s = state.read().await;
+        (s.db_pool.clone(), s.docker.clone(), s.app_locks.clone(), s.admin_token_hash.clone())
+    };
+    let unauthorized = || {
+        (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "unauthorized" }))).into_response()
+    };
+    let Some(token) = crate::auth::bearer_token(&headers) else {
+        return unauthorized();
+    };
+    let app = match db::app::get_by_name(&pool, &name).await {
+        Ok(app) => app,
+        Err(e) => return internal(e).into_response(),
+    };
+    let is_admin = crate::auth::constant_time_eq(&token, crate::auth::internal_token())
+        || crate::auth::token_authorized(Some(&token), &admin_hash);
+    if !(is_admin || hook_authorized(&token, app.as_ref())) {
+        return unauthorized();
+    }
+    let Some(app) = app else {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "no such app" }))).into_response();
+    };
+    let bad_request =
+        |msg: String| (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg }))).into_response();
+    if !crate::artifacts::valid_sha(&sha) {
+        return bad_request(format!("'{sha}' is not a full lowercase commit sha"));
+    }
+    let expected = headers.get("x-artifact-sha256").and_then(|v| v.to_str().ok()).map(str::to_string);
+
+    let meta = match crate::artifacts::store(&app.name, &sha, body, expected.as_deref()).await {
+        Ok(meta) => meta,
+        Err(e) => return bad_request(format!("{e:#}")),
+    };
+
+    let mut deploy = None;
+    if query.deploy {
+        let _guard = crate::commands::server::lock_app(&locks, &app.name).await;
+        let image = crate::artifacts::image_tag(&app.name, &sha);
+        match crate::deploy::deploy_app(&pool, &docker, &app.name, &image, Some(&sha)).await {
+            Ok(d) => {
+                deploy = Some(DeployResponse {
+                    status: d.status,
+                    deploy_id: d.id,
+                    error: d.error,
+                })
+            }
+            Err(e) => return internal(e).into_response(),
+        }
+    }
+
+    // Off the request path: copy to S3, then prune (after the deploy, so the
+    // new one is the protected one).
+    {
+        let (pool, docker, app_name, sha) = (pool.clone(), docker.clone(), app.name.clone(), sha.clone());
+        tokio::spawn(async move {
+            if let Err(e) = crate::artifacts::upload_to_s3(&pool, &app_name, &sha).await {
+                tracing::warn!("artifact {app_name}@{sha}: S3 upload failed: {e:#}");
+            }
+            if let Err(e) = crate::artifacts::prune_local(&pool, &docker, &app_name).await {
+                tracing::warn!("artifact {app_name}: local prune failed: {e:#}");
+            }
+        });
+    }
+
+    let failed = deploy.as_ref().is_some_and(|d| d.status != "succeeded");
+    let status = if failed { StatusCode::BAD_GATEWAY } else { StatusCode::OK };
+    (status, Json(PutArtifactResponse { artifact: meta, deploy })).into_response()
+}
+
+/// `GET /api/apps/:name/artifacts`: artifacts stored on this server,
+/// newest first.
+async fn list_artifacts(State(state): State<Arc<RwLock<AppState>>>, Path(name): Path<String>) -> impl IntoResponse {
+    let pool = state.read().await.db_pool.clone();
+    match db::app::get_by_name(&pool, &name).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return (StatusCode::NOT_FOUND, format!("App '{name}' not found")).into_response(),
+        Err(e) => return internal(e).into_response(),
+    }
+    match crate::artifacts::list_local(&name).await {
+        Ok(list) => Json(list).into_response(),
         Err(e) => internal(e).into_response(),
     }
 }

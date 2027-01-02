@@ -208,7 +208,7 @@ pub fn s3_client(cfg: &S3Config) -> S3Client {
 
 /// Upload a file to S3 at the given key.
 #[instrument(skip(client))]
-async fn upload_file(client: &S3Client, bucket: &str, key: &str, path: &Path) -> Result<()> {
+pub(crate) async fn upload_file(client: &S3Client, bucket: &str, key: &str, path: &Path) -> Result<()> {
     let body = ByteStream::from_path(path)
         .await
         .with_context(|| format!("failed to read {} for upload", path.display()))?;
@@ -225,7 +225,7 @@ async fn upload_file(client: &S3Client, bucket: &str, key: &str, path: &Path) ->
 
 /// Download an S3 object to a local path.
 #[instrument(skip(client))]
-async fn download_file(client: &S3Client, bucket: &str, key: &str, dest: &Path) -> Result<()> {
+pub(crate) async fn download_file(client: &S3Client, bucket: &str, key: &str, dest: &Path) -> Result<()> {
     let obj = client
         .get_object()
         .bucket(bucket)
@@ -246,7 +246,7 @@ async fn download_file(client: &S3Client, bucket: &str, key: &str, dest: &Path) 
 
 /// List all object keys under a prefix.
 #[instrument(skip(client))]
-async fn list_keys(client: &S3Client, bucket: &str, prefix: &str) -> Result<Vec<String>> {
+pub(crate) async fn list_keys(client: &S3Client, bucket: &str, prefix: &str) -> Result<Vec<String>> {
     let mut keys = Vec::new();
     let mut continuation_token: Option<String> = None;
     loop {
@@ -274,7 +274,7 @@ async fn list_keys(client: &S3Client, bucket: &str, prefix: &str) -> Result<Vec<
 
 /// Delete a batch of keys from S3.
 #[instrument(skip(client))]
-async fn delete_keys(client: &S3Client, bucket: &str, keys: &[String]) -> Result<()> {
+pub(crate) async fn delete_keys(client: &S3Client, bucket: &str, keys: &[String]) -> Result<()> {
     for key in keys {
         client
             .delete_object()
@@ -1050,9 +1050,9 @@ async fn restore_app(
 
     // --- Phase 1: everything fallible, without touching the running app. ---
 
-    docker::pull(docker, &image, ghcr_token)
+    crate::artifacts::ensure_image(pool, docker, &image, ghcr_token)
         .await
-        .context("failed to pull image")?;
+        .context("failed to get the app's image")?;
 
     let stage_dir = backups_dir.join("restore").join(&app.name);
     let _ = std::fs::remove_dir_all(&stage_dir);

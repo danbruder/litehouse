@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod agent_guide;
 pub mod api;
+pub mod artifacts;
 pub mod api_client;
 pub mod auth;
 pub mod backup;
