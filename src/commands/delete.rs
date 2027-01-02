@@ -59,6 +59,11 @@ pub async fn execute(pool: &Pool<Sqlite>, app_name: &str) -> DeleteResult<()> {
         tracing::warn!("Failed to delete app volume: {}. Continuing with delete.", e);
     }
 
+    // Delete the app's git repo on this server. Its S3 bundles are kept.
+    if let Err(e) = crate::git_host::remove_repo(&app.name).await {
+        tracing::warn!("Failed to delete git repo: {:#}. Continuing with delete.", e);
+    }
+
     // Delete environment variables
     info!("Deleting environment variables for app {}", app.id);
     db::env_var::delete_by_app(pool, &app.id).await?;

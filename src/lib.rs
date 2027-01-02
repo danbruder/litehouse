@@ -11,6 +11,7 @@ pub mod config;
 pub mod db;
 pub mod deploy;
 pub mod deploy_wait;
+pub mod git_host;
 pub mod github;
 pub mod install;
 pub mod mcp;

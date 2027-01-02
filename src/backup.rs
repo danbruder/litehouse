@@ -102,6 +102,9 @@ pub struct RestoreReport {
     /// App names skipped, with a human-readable reason (missing image or no
     /// app data backup found) — not treated as errors.
     pub skipped: Vec<(String, String)>,
+    /// App names whose git repo was rebuilt from its S3 bundle.
+    #[serde(default)]
+    pub repos: Vec<String>,
 }
 
 // ---------------------------------------------------------------------
@@ -561,6 +564,15 @@ pub async fn run_backup(pool: &Pool<Sqlite>, docker: &Docker) -> Result<BackupRe
                 warn!("backup failed for app '{}': {msg}", app.name);
                 failed.push((app.name.clone(), msg));
             }
+        }
+    }
+
+    // 3. Every app's git repo (only uploaded when its refs changed).
+    for app in db::app::get_all(pool).await.context("failed to list apps")? {
+        if let Err(e) = backup_repo(&client, &bucket, prefix.as_deref(), &app.name, Some(&date)).await {
+            let msg = format!("{e:#}");
+            warn!("git repo backup failed for app '{}': {msg}", app.name);
+            failed.push((format!("{} (git)", app.name), msg));
         }
     }
 
@@ -1175,7 +1187,17 @@ pub async fn restore_all(pool: &Pool<Sqlite>, docker: &Docker) -> Result<Restore
     };
     info!("merged {copied} app row(s) from state snapshot into live DB");
 
-    // 2. Restore each app's data (pull image, recreate volume, apply backup, start).
+    // 2. Rebuild git repos that are missing locally from their S3 bundles.
+    let mut repos = Vec::new();
+    for app in db::app::get_all(pool).await.context("failed to list apps")? {
+        match restore_repo(&client, &bucket, prefix.as_deref(), &backups_dir, &app.name).await {
+            Ok(true) => repos.push(app.name.clone()),
+            Ok(false) => {}
+            Err(e) => warn!("git repo restore failed for app '{}': {e:#}", app.name),
+        }
+    }
+
+    // 3. Restore each app's data (pull image, recreate volume, apply backup, start).
     let ghcr_token = db::system_config::get_ghcr_token(pool).await?;
     let apps = db::app::get_all(pool).await.context("failed to list apps")?;
 
@@ -1211,7 +1233,7 @@ pub async fn restore_all(pool: &Pool<Sqlite>, docker: &Docker) -> Result<Restore
         warn!("Caddy sync failed after restore (apps are up, routing may be stale): {e:#}");
     }
 
-    Ok(RestoreReport { restored, skipped })
+    Ok(RestoreReport { restored, skipped, repos })
 }
 
 // ---------------------------------------------------------------------
@@ -1443,6 +1465,178 @@ pub async fn rollback_app(
         safety_backup_date,
         started,
     })
+}
+
+// ---------------------------------------------------------------------
+// Git repos (see crate::git_host)
+// ---------------------------------------------------------------------
+
+/// `git/<app>/latest.bundle`: the newest copy of the app's repo, rewritten
+/// after pushes and never pruned.
+pub fn repo_latest_key(prefix: Option<&str>, app_name: &str) -> String {
+    format!("{}latest.bundle", repo_prefix_root(prefix, app_name))
+}
+
+/// `git/<app>/daily/`: one dated bundle per day the repo changed, pruned to
+/// [`RETENTION_COUNT`]. Its own folder, so pruning never sees `latest`.
+pub fn repo_daily_prefix(prefix: Option<&str>, app_name: &str) -> String {
+    format!("{}daily/", repo_prefix_root(prefix, app_name))
+}
+
+pub fn repo_daily_key(prefix: Option<&str>, app_name: &str, date: &str) -> String {
+    format!("{}{date}.bundle", repo_daily_prefix(prefix, app_name))
+}
+
+/// Top-level `git/` root, like `blobs/`: apart from `apps/` so the dated
+/// tarball logic never sees these keys.
+pub fn repo_prefix_root(prefix: Option<&str>, app_name: &str) -> String {
+    match prefix.filter(|p| !p.is_empty()) {
+        Some(p) => format!("{p}/git/{app_name}/"),
+        None => format!("git/{app_name}/"),
+    }
+}
+
+/// A fingerprint of every ref in the repo (names and object ids).
+async fn refs_fingerprint(repo: &Path) -> Result<String> {
+    let out = tokio::process::Command::new("git")
+        .args(["for-each-ref", "--format=%(objectname) %(refname)"])
+        .current_dir(repo)
+        .output()
+        .await
+        .context("failed to run git for-each-ref")?;
+    if !out.status.success() {
+        bail!("git for-each-ref failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(crate::auth::hash_token(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Where the fingerprint of the last uploaded bundle is kept: a file inside
+/// the bare repo that git itself ignores.
+fn backed_up_marker(repo: &Path, which: &str) -> std::path::PathBuf {
+    repo.join(format!("litehouse-backup-{which}"))
+}
+
+/// Back up one app's repo to S3 when its refs changed since the last upload:
+/// always `latest.bundle`, and with `daily_date` also that day's dated
+/// bundle (then prune the dated ones). A repo with no refs, or none locally,
+/// is skipped. Returns whether anything was uploaded.
+pub async fn backup_repo(
+    client: &S3Client,
+    bucket: &str,
+    prefix: Option<&str>,
+    app_name: &str,
+    daily_date: Option<&str>,
+) -> Result<bool> {
+    let repo = crate::git_host::repo_path(app_name)?;
+    if !repo.join("HEAD").exists() || !crate::git_host::has_refs(&repo).await {
+        return Ok(false);
+    }
+    let fingerprint = refs_fingerprint(&repo).await?;
+    let latest_marker = backed_up_marker(&repo, "latest");
+    let daily_marker = backed_up_marker(&repo, "daily");
+    let latest_done = std::fs::read_to_string(&latest_marker).ok().as_deref() == Some(fingerprint.as_str());
+    let daily_done =
+        daily_date.is_none() || std::fs::read_to_string(&daily_marker).ok().as_deref() == Some(fingerprint.as_str());
+    if latest_done && daily_done {
+        return Ok(false);
+    }
+
+    let backups_dir = config::get_backups_dir().context("failed to resolve backups directory")?;
+    let bundle = backups_dir.join(format!("git-{app_name}.bundle"));
+    if !crate::git_host::create_bundle(&repo, &bundle).await? {
+        return Ok(false);
+    }
+    let result = async {
+        if !latest_done {
+            upload_file(client, bucket, &repo_latest_key(prefix, app_name), &bundle).await?;
+            std::fs::write(&latest_marker, &fingerprint).ok();
+        }
+        if let Some(date) = daily_date.filter(|_| !daily_done) {
+            upload_file(client, bucket, &repo_daily_key(prefix, app_name, date), &bundle).await?;
+            std::fs::write(&daily_marker, &fingerprint).ok();
+            let daily_prefix = repo_daily_prefix(prefix, app_name);
+            let keys = list_keys(client, bucket, &daily_prefix).await?;
+            let doomed = keys_to_prune(&keys, RETENTION_COUNT);
+            if !doomed.is_empty() {
+                delete_keys(client, bucket, &doomed).await?;
+            }
+        }
+        Ok::<_, anyhow::Error>(())
+    }
+    .await;
+    let _ = std::fs::remove_file(&bundle);
+    result.map(|()| true)
+}
+
+/// Apps with a repo backup already scheduled (pushes within the debounce
+/// window share one upload).
+static PENDING_REPO_BACKUPS: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// How long after a push the repo is uploaded; later pushes in that window
+/// ride along.
+const REPO_BACKUP_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Upload the app's `latest.bundle` shortly after a push. A no-op when S3
+/// isn't configured. Failures are logged; the nightly run retries.
+pub fn schedule_repo_backup(pool: Pool<Sqlite>, app_name: String) {
+    {
+        let mut pending = PENDING_REPO_BACKUPS.lock().unwrap_or_else(|e| e.into_inner());
+        if !pending.insert(app_name.clone()) {
+            return;
+        }
+    }
+    tokio::spawn(async move {
+        tokio::time::sleep(REPO_BACKUP_DELAY).await;
+        PENDING_REPO_BACKUPS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&app_name);
+        let cfg = match db::system_config::get_s3_config(&pool).await {
+            Ok(Some(cfg)) => cfg,
+            Ok(None) => return,
+            Err(e) => {
+                warn!("repo backup for '{app_name}': failed to read S3 config: {e:#}");
+                return;
+            }
+        };
+        let client = s3_client(&cfg);
+        match backup_repo(&client, &cfg.bucket, cfg.path_prefix.as_deref(), &app_name, None).await {
+            Ok(true) => info!("backed up git repo for '{app_name}' to S3"),
+            Ok(false) => {}
+            Err(e) => warn!("repo backup for '{app_name}' failed (the nightly run retries): {e:#}"),
+        }
+    });
+}
+
+/// Rebuild an app's repo from `latest.bundle` when it has none locally.
+/// Returns whether a repo was restored.
+async fn restore_repo(
+    client: &S3Client,
+    bucket: &str,
+    prefix: Option<&str>,
+    backups_dir: &Path,
+    app_name: &str,
+) -> Result<bool> {
+    let repo = crate::git_host::repo_path(app_name)?;
+    if repo.join("HEAD").exists() && crate::git_host::has_refs(&repo).await {
+        return Ok(false);
+    }
+    let key = repo_latest_key(prefix, app_name);
+    let keys = list_keys(client, bucket, &key).await?;
+    if !keys.iter().any(|k| k == &key) {
+        return Ok(false);
+    }
+    let bundle = backups_dir.join(format!("restore-git-{app_name}.bundle"));
+    download_file(client, bucket, &key, &bundle).await?;
+    let result = crate::git_host::restore_from_bundle(&bundle, &repo).await;
+    let _ = std::fs::remove_file(&bundle);
+    result?;
+    // The restored refs are exactly what S3 holds.
+    if let Ok(fp) = refs_fingerprint(&repo).await {
+        std::fs::write(backed_up_marker(&repo, "latest"), fp).ok();
+    }
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -2491,5 +2685,20 @@ mod integration_tests {
             .args(["volume", "rm", "-f", &app_volume])
             .output();
         cleanup_minio(minio_container);
+    }
+}
+
+#[cfg(test)]
+mod repo_key_tests {
+    use super::*;
+
+    #[test]
+    fn repo_key_layout() {
+        assert_eq!(repo_latest_key(Some("prod"), "up"), "prod/git/up/latest.bundle");
+        assert_eq!(repo_latest_key(None, "up"), "git/up/latest.bundle");
+        assert_eq!(repo_daily_key(Some("prod"), "up", "2027-01-02"), "prod/git/up/daily/2027-01-02.bundle");
+        assert_eq!(repo_daily_prefix(Some(""), "up"), "git/up/daily/");
+        // Never under the app-data root the tarball pruner walks.
+        assert!(!repo_latest_key(Some("prod"), "up").starts_with(&app_prefix_root(Some("prod"), "up")));
     }
 }
