@@ -31,7 +31,8 @@ that matches the installed `lh`.
 - **Ask the user before you run** `lh delete`, `lh restore`, or
   `lh create --rotate-token` on an app that already exists. They're
   destructive or they replace secrets.
-- **After every `git push`, confirm with `--sha`.** Run
+- **After every `git push` to a GitHub-deployed app, confirm with
+  `--sha`.** Run
   `lh deploys <app> --wait --sha HEAD`. Without `--sha`, you wait on the
   newest deploy, which right after a push is still the *previous* one, so
   you'd see its old result.
@@ -69,6 +70,31 @@ a URL or `.git/config`. With the admin token (after `lh connect`),
 `lh ship-token <app>` mints the same token, and `lh create <app> --no-github`
 registers a new app with no repo on GitHub.
 
+### The litehouse repo is the app's only home
+
+Once an app ships this way, its litehouse repo is the source of truth, and
+there's no GitHub copy to keep in step. `lh repo clone` names the remote
+`origin`, and `lh repo remote <app>` repoints an existing `origin` (say, an
+old GitHub checkout) at litehouse, drops any extra push URLs, and fetches.
+So plain `git pull` and `git push` talk to litehouse.
+
+A session that starts with no checkout (a Claude project with no GitHub
+repo attached) begins like this:
+
+1. `ship_access {app_name}`, run its `setup` lines, then `lh repo clone
+   <app>` and `cd <app>`. Read the app's `CLAUDE.md`.
+2. Work on a branch; `git push origin <branch>` saves it. Don't push
+   `main` yourself.
+3. To deploy, check out `main` at your commit and run `lh ship <app>`.
+   It pushes `main` itself, so the litehouse `main` only moves through a
+   ship and is always what's running.
+
+There are no pull requests or CI on litehouse, so run the app's tests in
+your session before `lh ship`. The token expires after 8 hours; call `ship_access`
+again for a new one. If git prints `expected 'acknowledgments', received
+'packfile'` on push, it's harmless (`git -c push.negotiate=false push`
+avoids it).
+
 ### `litehouse.toml`
 
 ```toml
@@ -104,20 +130,24 @@ Other flags: `--skip-build` (ship what's already in `out`), `--no-push`,
 
 ### Moving an app off GitHub Actions
 
-1. `lh repo import <app> --from https://github.com/<owner>/<repo>` (or
-   `lh repo remote <app>` in a full checkout, then `git push litehouse
-   main`). Shallow clones can't be pushed; run `git fetch --unshallow`
-   first.
-2. Add `litehouse.toml` and a build script that reproduces what the
+1. Record the deployed image (`lh deploys <app> --json`) for a rollback,
+   and run a backup.
+2. In a full checkout (`git fetch --unshallow` first if it's shallow),
+   `lh repo import <app> --from <path to the checkout>` copies every branch
+   and tag, then `lh repo remote <app>` points `origin` at litehouse.
+3. Add `litehouse.toml` and a build script that reproduces what the
    Dockerfile built. Carry over the Dockerfile's `ENV` values with
    `lh env` (only those the app doesn't already default), and set `user`
    to the Dockerfile's `USER` so files it wrote under `/data` stay
    writable and rolling back to the old image still works.
-3. `lh ship <app>`, then check the app (section 5).
-4. Delete `.github/workflows/litehouse-deploy.yml` so GitHub stops
-   deploying over it, and rotate the old deploy hook token by asking the
-   user first. Keep the Dockerfile if a rollback to the old image might
-   be wanted.
+4. Delete `.github/workflows/litehouse-deploy.yml`. Keep the Dockerfile if
+   a rollback to the old image might be wanted.
+5. Commit on `main` and `lh ship <app>`, then check the app (section 5).
+   Roll back with `lh deploy <app> --image <old image>` if it's wrong.
+6. Say in the app's `CLAUDE.md` that its repo lives on litehouse and
+   deploys with `lh ship`. GitHub gets no more pushes: its copy is frozen
+   (archive it when the user says so). Ask the user before rotating the
+   old deploy hook token.
 
 ## 1. Preflight
 
