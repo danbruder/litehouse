@@ -280,6 +280,13 @@ enum Commands {
         command: GithubCmd,
     },
 
+    /// Work with the git repo litehouse hosts for each app (clone, add it
+    /// as a remote, import history from GitHub)
+    Repo {
+        #[command(subcommand)]
+        command: RepoCmd,
+    },
+
     /// Manage backups (run on-demand, check status)
     Backup {
         #[command(subcommand)]
@@ -437,6 +444,37 @@ enum HealthCheckCmd {
         /// Name of the app
         app_name: String,
     },
+}
+
+#[derive(Subcommand)]
+enum RepoCmd {
+    /// Print the app's clone URL
+    Url { app_name: String },
+    /// Clone the app's repo (remote name `litehouse`)
+    Clone {
+        app_name: String,
+        /// Directory to clone into (default: the app name)
+        dir: Option<String>,
+    },
+    /// Add the app's repo as a remote of the git repo in the current
+    /// directory, with `lh` as its credential helper
+    Remote {
+        app_name: String,
+        /// Remote name
+        #[arg(long, default_value = "litehouse")]
+        name: String,
+    },
+    /// Copy every branch and tag of an existing repo (e.g. the app's GitHub
+    /// repo) into the app's repo on litehouse
+    Import {
+        app_name: String,
+        /// URL or path of the repo to copy from
+        #[arg(long)]
+        from: String,
+    },
+    /// Git credential helper (git calls this; not for direct use)
+    #[command(hide = true)]
+    Credential { op: String },
 }
 
 #[derive(Subcommand)]
@@ -829,6 +867,19 @@ pub async fn run() -> Result<()> {
                         std::process::exit(1);
                     }
                     Ok(())
+                }
+                Commands::Repo { command } => {
+                    use crate::commands::repo;
+                    match command {
+                        RepoCmd::Url { app_name } => {
+                            println!("{}", repo::repo_url(&config, &app_name));
+                            Ok(())
+                        }
+                        RepoCmd::Clone { app_name, dir } => repo::clone(&config, &app_name, dir.as_deref()),
+                        RepoCmd::Remote { app_name, name } => repo::add_remote(&config, &app_name, &name),
+                        RepoCmd::Import { app_name, from } => repo::import(&config, &app_name, &from),
+                        RepoCmd::Credential { op } => repo::credential(&config, &op),
+                    }
                 }
                 Commands::Backup { command } => match command {
                     BackupCmd::Run => {
