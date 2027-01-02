@@ -297,10 +297,17 @@ fn access_for(token: Option<&str>, admin_hash: &str, app: Option<&App>) -> Acces
 }
 
 /// [`access_for`], plus ship tokens (which need the server secret).
-async fn access(pool: &sqlx::Pool<sqlx::Sqlite>, token: Option<&str>, admin_hash: &str, app: Option<&App>) -> Access {
+async fn access(
+    pool: &sqlx::Pool<sqlx::Sqlite>,
+    token: Option<&str>,
+    admin_hash: &str,
+    app: Option<&App>,
+) -> Access {
     match access_for(token, admin_hash, app) {
         Access::Denied => match (token, app) {
-            (Some(t), Some(app)) if crate::ship_token::app_token_ok(pool, t, app).await => Access::App,
+            (Some(t), Some(app)) if crate::ship_token::app_token_ok(pool, t, app).await => {
+                Access::App
+            }
             _ => Access::Denied,
         },
         granted => granted,
@@ -339,7 +346,10 @@ async fn authorize(
         }
     };
     let token = presented_token(headers);
-    match (access(&pool, token.as_deref(), &admin_hash, app.as_ref()).await, app) {
+    match (
+        access(&pool, token.as_deref(), &admin_hash, app.as_ref()).await,
+        app,
+    ) {
         (Access::Denied, _) => Err(challenge()),
         // Only an admin learns that an app doesn't exist.
         (_, None) => Err((StatusCode::NOT_FOUND, "no such app\n").into_response()),

@@ -86,11 +86,7 @@ pub async fn execute(
 
     // Create log window (scrolling output below progress bar)
     let log_window = multi.add(ProgressBar::new_spinner());
-    log_window.set_style(
-        ProgressStyle::default_spinner()
-            .template("{msg}")
-            .unwrap(),
-    );
+    log_window.set_style(ProgressStyle::default_spinner().template("{msg}").unwrap());
     log_window.set_message("Starting installation...");
 
     // Phase 1: Validation (must be first)
@@ -120,16 +116,18 @@ pub async fn execute(
         let log_window_clone = log_window.clone();
         let log_window_clone2 = log_window.clone();
 
-        let security_handle = tokio::task::spawn_blocking(move || {
-            phase3_security_hardening(Some(&log_window_clone))
-        });
+        let security_handle =
+            tokio::task::spawn_blocking(move || phase3_security_hardening(Some(&log_window_clone)));
 
-        let user_handle = tokio::task::spawn_blocking(move || {
-            phase4_user_setup(Some(&log_window_clone2))
-        });
+        let user_handle =
+            tokio::task::spawn_blocking(move || phase4_user_setup(Some(&log_window_clone2)));
 
-        let security_result = security_handle.await.map_err(|e| anyhow::anyhow!("Security task panicked: {}", e))?;
-        let user_result = user_handle.await.map_err(|e| anyhow::anyhow!("User setup task panicked: {}", e))?;
+        let security_result = security_handle
+            .await
+            .map_err(|e| anyhow::anyhow!("Security task panicked: {}", e))?;
+        let user_result = user_handle
+            .await
+            .map_err(|e| anyhow::anyhow!("User setup task panicked: {}", e))?;
 
         (security_result, user_result)
     };
@@ -185,16 +183,27 @@ pub async fn execute(
             phase7_server_configuration(&domain_for_config, admin_subdomain_for_config.as_deref())
         });
 
-        let logrotate_handle = tokio::task::spawn_blocking(move || {
-            phase8_log_rotation()
-        });
+        let logrotate_handle = tokio::task::spawn_blocking(phase8_log_rotation);
 
-        let litehouse_result = litehouse_handle.await.map_err(|e| anyhow::anyhow!("Litehouse image pull panicked: {}", e))?;
-        let caddy_result = caddy_handle.await.map_err(|e| anyhow::anyhow!("Caddy image pull panicked: {}", e))?;
-        let config_result = config_handle.await.map_err(|e| anyhow::anyhow!("Config task panicked: {}", e))?;
-        let logrotate_result = logrotate_handle.await.map_err(|e| anyhow::anyhow!("Logrotate task panicked: {}", e))?;
+        let litehouse_result = litehouse_handle
+            .await
+            .map_err(|e| anyhow::anyhow!("Litehouse image pull panicked: {}", e))?;
+        let caddy_result = caddy_handle
+            .await
+            .map_err(|e| anyhow::anyhow!("Caddy image pull panicked: {}", e))?;
+        let config_result = config_handle
+            .await
+            .map_err(|e| anyhow::anyhow!("Config task panicked: {}", e))?;
+        let logrotate_result = logrotate_handle
+            .await
+            .map_err(|e| anyhow::anyhow!("Logrotate task panicked: {}", e))?;
 
-        (litehouse_result, caddy_result, config_result, logrotate_result)
+        (
+            litehouse_result,
+            caddy_result,
+            config_result,
+            logrotate_result,
+        )
     };
 
     let image_tag = match litehouse_result {
@@ -369,8 +378,12 @@ pub async fn execute(
     println!("{}", "=".repeat(60));
     println!("\nNext steps:");
     println!("  1. On your laptop, install the CLI and connect it (command above):");
-    println!("     curl -fsSL https://raw.githubusercontent.com/danbruder/litehouse/main/install-cli.sh | sh");
-    println!("     (Deploying with an AI agent? Connect it yourself, then have the agent run `lh agent-guide`.)");
+    println!(
+        "     curl -fsSL https://raw.githubusercontent.com/danbruder/litehouse/main/install-cli.sh | sh"
+    );
+    println!(
+        "     (Deploying with an AI agent? Connect it yourself, then have the agent run `lh agent-guide`.)"
+    );
     println!("  2. Create an app from a GitHub repo:");
     println!("     lh create myapp --repo you/repo");
     println!("\n  3. Push to deploy:");
@@ -412,10 +425,7 @@ async fn configure_ghcr_token(ghcr_token: &str, admin_token: &str) -> Result<()>
                 return Ok(());
             }
             Ok(resp) => {
-                last_err = Some(anyhow::anyhow!(
-                    "server responded with {}",
-                    resp.status()
-                ));
+                last_err = Some(anyhow::anyhow!("server responded with {}", resp.status()));
             }
             Err(e) => {
                 last_err = Some(anyhow::anyhow!(e));
@@ -442,15 +452,19 @@ async fn configure_s3(
     s3_path_prefix: Option<&str>,
     admin_token: &str,
 ) -> Result<()> {
-    let (access_key_id, secret_access_key, bucket, region) =
-        match (s3_access_key, s3_secret_key, s3_bucket, s3_region) {
-            (Some(a), Some(s), Some(b), Some(r)) => (a, s, b, r),
-            _ => {
-                anyhow::bail!(
-                    "S3 configuration requires --s3-access-key, --s3-secret-key, --s3-bucket, and --s3-region"
-                );
-            }
-        };
+    let (access_key_id, secret_access_key, bucket, region) = match (
+        s3_access_key,
+        s3_secret_key,
+        s3_bucket,
+        s3_region,
+    ) {
+        (Some(a), Some(s), Some(b), Some(r)) => (a, s, b, r),
+        _ => {
+            anyhow::bail!(
+                "S3 configuration requires --s3-access-key, --s3-secret-key, --s3-bucket, and --s3-region"
+            );
+        }
+    };
 
     let client = reqwest::Client::new();
     let url = "http://localhost:3030/api/config/s3";
@@ -480,10 +494,7 @@ async fn configure_s3(
                 return Ok(());
             }
             Ok(resp) => {
-                last_err = Some(anyhow::anyhow!(
-                    "server responded with {}",
-                    resp.status()
-                ));
+                last_err = Some(anyhow::anyhow!("server responded with {}", resp.status()));
             }
             Err(e) => {
                 last_err = Some(anyhow::anyhow!(e));

@@ -5,8 +5,8 @@ use tracing::{info, instrument};
 
 use crate::caddy;
 use crate::db;
-use crate::models::AppState;
 use crate::docker;
+use crate::models::AppState;
 
 /// Stop an app using the supervisor
 #[instrument(skip(pool, docker_conn))]

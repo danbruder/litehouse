@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use clap::{Parser, Subcommand};
 
 use crate::api_client::ApiClient;
@@ -635,19 +635,21 @@ pub async fn run() -> Result<()> {
             s3_path_prefix,
             ghcr_token,
             admin_subdomain,
-        } => crate::commands::install::execute(
-            &domain,
-            skip_verify,
-            s3_access_key.as_deref(),
-            s3_secret_key.as_deref(),
-            s3_bucket.as_deref(),
-            s3_region.as_deref(),
-            s3_endpoint.as_deref(),
-            s3_path_prefix.as_deref(),
-            ghcr_token.as_deref(),
-            admin_subdomain.as_deref(),
-        )
-        .await,
+        } => {
+            crate::commands::install::execute(
+                &domain,
+                skip_verify,
+                s3_access_key.as_deref(),
+                s3_secret_key.as_deref(),
+                s3_bucket.as_deref(),
+                s3_region.as_deref(),
+                s3_endpoint.as_deref(),
+                s3_path_prefix.as_deref(),
+                ghcr_token.as_deref(),
+                admin_subdomain.as_deref(),
+            )
+            .await
+        }
         Commands::Upgrade {
             version,
             from_path,
@@ -780,10 +782,19 @@ pub async fn run() -> Result<()> {
                     println!("App '{}' deleted successfully", app_name);
                     Ok(())
                 }
-                Commands::Deploy { app_name, image, sha } => {
-                    let result = api_client.deploy_app(&app_name, &image, sha.as_deref()).await?;
+                Commands::Deploy {
+                    app_name,
+                    image,
+                    sha,
+                } => {
+                    let result = api_client
+                        .deploy_app(&app_name, &image, sha.as_deref())
+                        .await?;
                     if result.status == "succeeded" {
-                        println!("App '{}' deployed successfully (deploy {})", app_name, result.deploy_id);
+                        println!(
+                            "App '{}' deployed successfully (deploy {})",
+                            app_name, result.deploy_id
+                        );
                         Ok(())
                     } else {
                         eprintln!(
@@ -810,7 +821,10 @@ pub async fn run() -> Result<()> {
                 } => {
                     api_client.set_env(&app_name, &key, &value, delete).await?;
                     if delete {
-                        println!("Environment variable '{}' deleted for app '{}'", key, app_name);
+                        println!(
+                            "Environment variable '{}' deleted for app '{}'",
+                            key, app_name
+                        );
                     } else {
                         println!("Environment variable '{}' set for app '{}'", key, app_name);
                     }
@@ -871,7 +885,9 @@ pub async fn run() -> Result<()> {
                             GhcrCmd::Delete => api_client.delete_ghcr_token().await,
                         },
                         Some(ConfigCmd::Github { command }) => match command {
-                            GithubTokenCmd::Set { token } => api_client.set_github_token(&token).await,
+                            GithubTokenCmd::Set { token } => {
+                                api_client.set_github_token(&token).await
+                            }
                             GithubTokenCmd::Get => api_client.get_github_token().await,
                             GithubTokenCmd::Delete => api_client.delete_github_token().await,
                         },
@@ -893,11 +909,10 @@ pub async fn run() -> Result<()> {
 
                     Ok(())
                 }
-                Commands::CheckDns => {
-                    crate::commands::check_dns::execute().await
-                },
+                Commands::CheckDns => crate::commands::check_dns::execute().await,
                 Commands::Doctor { app, json } => {
-                    crate::commands::doctor::execute(&api_client, &config, app.as_deref(), json).await
+                    crate::commands::doctor::execute(&api_client, &config, app.as_deref(), json)
+                        .await
                 }
                 Commands::Github { command } => match command {
                     GithubCmd::Login => crate::commands::github_login::execute().await,
@@ -933,12 +948,19 @@ pub async fn run() -> Result<()> {
                     )
                     .await
                 }
-                Commands::ShipToken { app_name, hours, json } => {
+                Commands::ShipToken {
+                    app_name,
+                    hours,
+                    json,
+                } => {
                     let t = api_client.mint_ship_token(&app_name, hours).await?;
                     if json {
                         println!("{}", serde_json::to_string_pretty(&t)?);
                     } else {
-                        let url = t.server_url.clone().unwrap_or_else(|| crate::commands::repo::server_root(&config));
+                        let url = t
+                            .server_url
+                            .clone()
+                            .unwrap_or_else(|| crate::commands::repo::server_root(&config));
                         println!("Ship token for '{}' (expires {}):\n", t.app, t.expires_at);
                         println!("export LITEHOUSE_URL={url}");
                         println!("export LITEHOUSE_TOKEN={}", t.token);
@@ -952,9 +974,15 @@ pub async fn run() -> Result<()> {
                             println!("{}", repo::repo_url(&config, &app_name));
                             Ok(())
                         }
-                        RepoCmd::Clone { app_name, dir } => repo::clone(&config, &app_name, dir.as_deref()),
-                        RepoCmd::Remote { app_name, name } => repo::add_remote(&config, &app_name, &name),
-                        RepoCmd::Import { app_name, from } => repo::import(&config, &app_name, &from),
+                        RepoCmd::Clone { app_name, dir } => {
+                            repo::clone(&config, &app_name, dir.as_deref())
+                        }
+                        RepoCmd::Remote { app_name, name } => {
+                            repo::add_remote(&config, &app_name, &name)
+                        }
+                        RepoCmd::Import { app_name, from } => {
+                            repo::import(&config, &app_name, &from)
+                        }
                         RepoCmd::Credential { op } => repo::credential(&config, &op),
                     }
                 }
@@ -1023,7 +1051,9 @@ pub async fn run() -> Result<()> {
                     UsersCmd::List => {
                         let users = api_client.list_users().await?;
                         if users.is_empty() {
-                            println!("No accounts yet. Open the dashboard's /login to create the first one.");
+                            println!(
+                                "No accounts yet. Open the dashboard's /login to create the first one."
+                            );
                         }
                         for u in users {
                             println!(
@@ -1034,7 +1064,10 @@ pub async fn run() -> Result<()> {
                         }
                         Ok(())
                     }
-                    UsersCmd::Add { username, password_stdin } => {
+                    UsersCmd::Add {
+                        username,
+                        password_stdin,
+                    } => {
                         let (password, generated) = new_password(password_stdin)?;
                         let user = api_client.create_user(&username, &password).await?;
                         let name = user["username"].as_str().unwrap_or(&username).to_string();
@@ -1049,10 +1082,15 @@ pub async fn run() -> Result<()> {
                         println!("Removed '{username}'.");
                         Ok(())
                     }
-                    UsersCmd::Passwd { username, password_stdin } => {
+                    UsersCmd::Passwd {
+                        username,
+                        password_stdin,
+                    } => {
                         let (password, generated) = new_password(password_stdin)?;
                         api_client.set_user_password(&username, &password).await?;
-                        println!("Password for '{username}' changed; their sessions were signed out.");
+                        println!(
+                            "Password for '{username}' changed; their sessions were signed out."
+                        );
                         if generated {
                             println!("Password: {password}");
                         }
@@ -1138,7 +1176,11 @@ pub async fn run() -> Result<()> {
 /// run` / `lh backup status`.
 fn print_backup_report(report: &crate::backup::BackupReport) {
     println!("Backup ran at: {}", report.ran_at);
-    println!("Succeeded ({}): {}", report.succeeded.len(), report.succeeded.join(", "));
+    println!(
+        "Succeeded ({}): {}",
+        report.succeeded.len(),
+        report.succeeded.join(", ")
+    );
     if report.failed.is_empty() {
         println!("Failed: none");
     } else {
@@ -1169,7 +1211,10 @@ async fn run_deploys(
         return Ok(());
     }
 
-    let sha = sha.as_deref().map(crate::deploy_wait::resolve_sha).transpose()?;
+    let sha = sha
+        .as_deref()
+        .map(crate::deploy_wait::resolve_sha)
+        .transpose()?;
     let build = match &sha {
         Some(_) => crate::deploy_wait::BuildWatch::discover(api_client, app_name).await,
         None => None,
@@ -1199,17 +1244,25 @@ async fn run_deploys(
 
 fn print_deploys(deploys: &[crate::api_client::DeployListItem], json: bool) -> Result<()> {
     if json {
-        println!("{}", serde_json::to_string_pretty(&deploys.iter().map(|d| {
-            serde_json::json!({
-                "id": d.id,
-                "status": d.status,
-                "image": d.image,
-                "git_sha": d.git_sha,
-                "error": d.error,
-                "created_at": d.created_at,
-                "updated_at": d.updated_at,
-            })
-        }).collect::<Vec<_>>())?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(
+                &deploys
+                    .iter()
+                    .map(|d| {
+                        serde_json::json!({
+                            "id": d.id,
+                            "status": d.status,
+                            "image": d.image,
+                            "git_sha": d.git_sha,
+                            "error": d.error,
+                            "created_at": d.created_at,
+                            "updated_at": d.updated_at,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            )?
+        );
     } else {
         println!(
             "{:<10} {:<12} {:<12} {:<40} CREATED",
@@ -1238,7 +1291,11 @@ fn print_deploys(deploys: &[crate::api_client::DeployListItem], json: bool) -> R
 /// `lh create <app> --no-github`: just the server half. The deploy token
 /// the server returns isn't shown; `lh ship` uses the admin token or a ship
 /// token instead.
-async fn run_create_without_github(api_client: &ApiClient, app_name: &str, json: bool) -> Result<()> {
+async fn run_create_without_github(
+    api_client: &ApiClient,
+    app_name: &str,
+    json: bool,
+) -> Result<()> {
     let created = api_client.create_app(app_name, None, false).await?;
     if json {
         println!(

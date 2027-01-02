@@ -1,15 +1,13 @@
 use super::*;
-use crate::models::{SystemConfig, S3Config};
+use crate::models::{S3Config, SystemConfig};
 
 /// Save or update S3 backup configuration
 #[instrument(skip(pool))]
 pub async fn save_s3_config(pool: &Pool<Sqlite>, config: &SystemConfig) -> Result<()> {
     // Delete existing s3_backup config if it exists
-    sqlx::query!(
-        r#"DELETE FROM system_config WHERE config_type = 's3_backup'"#,
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query!(r#"DELETE FROM system_config WHERE config_type = 's3_backup'"#,)
+        .execute(pool)
+        .await?;
 
     // Insert the new config
     sqlx::query!(
@@ -62,11 +60,9 @@ pub async fn get_s3_config(pool: &Pool<Sqlite>) -> Result<Option<S3Config>> {
 /// Delete S3 backup configuration
 #[instrument(skip(pool))]
 pub async fn delete_s3_config(pool: &Pool<Sqlite>) -> Result<()> {
-    sqlx::query!(
-        r#"DELETE FROM system_config WHERE config_type = 's3_backup'"#,
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query!(r#"DELETE FROM system_config WHERE config_type = 's3_backup'"#,)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -75,11 +71,9 @@ pub async fn delete_s3_config(pool: &Pool<Sqlite>) -> Result<()> {
 #[instrument(skip(pool, token))]
 pub async fn set_ghcr_token(pool: &Pool<Sqlite>, token: &str) -> Result<()> {
     // Delete existing ghcr_token config if it exists
-    sqlx::query!(
-        r#"DELETE FROM system_config WHERE config_type = 'ghcr_token'"#,
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query!(r#"DELETE FROM system_config WHERE config_type = 'ghcr_token'"#,)
+        .execute(pool)
+        .await?;
 
     let config = SystemConfig::new_ghcr_token(token);
 
@@ -104,11 +98,10 @@ pub async fn set_ghcr_token(pool: &Pool<Sqlite>, token: &str) -> Result<()> {
 /// Get the configured GHCR token, if any
 #[instrument(skip(pool))]
 pub async fn get_ghcr_token(pool: &Pool<Sqlite>) -> Result<Option<String>> {
-    let record = sqlx::query!(
-        r#"SELECT ghcr_token FROM system_config WHERE config_type = 'ghcr_token'"#,
-    )
-    .fetch_optional(pool)
-    .await?;
+    let record =
+        sqlx::query!(r#"SELECT ghcr_token FROM system_config WHERE config_type = 'ghcr_token'"#,)
+            .fetch_optional(pool)
+            .await?;
 
     Ok(record.and_then(|r| r.ghcr_token))
 }
@@ -116,11 +109,9 @@ pub async fn get_ghcr_token(pool: &Pool<Sqlite>) -> Result<Option<String>> {
 /// Delete the configured GHCR token
 #[instrument(skip(pool))]
 pub async fn delete_ghcr_token(pool: &Pool<Sqlite>) -> Result<()> {
-    sqlx::query!(
-        r#"DELETE FROM system_config WHERE config_type = 'ghcr_token'"#,
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query!(r#"DELETE FROM system_config WHERE config_type = 'ghcr_token'"#,)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -133,11 +124,9 @@ pub async fn set_last_backup_report(
 ) -> Result<()> {
     let report_json = serde_json::to_string(report)?;
 
-    sqlx::query!(
-        r#"DELETE FROM system_config WHERE config_type = 'backup_report'"#,
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query!(r#"DELETE FROM system_config WHERE config_type = 'backup_report'"#,)
+        .execute(pool)
+        .await?;
 
     let id = uuid::Uuid::new_v4().to_string();
     let now = crate::models::now();
@@ -305,7 +294,7 @@ pub async fn delete_github_token(pool: &Pool<Sqlite>) -> Result<()> {
 mod tests {
     use super::*;
     use crate::db::test::get_test_pool;
-    use crate::models::{SystemConfig, S3Config};
+    use crate::models::{S3Config, SystemConfig};
 
     #[tokio::test]
     async fn test_save_and_get_s3_config() {
@@ -324,7 +313,10 @@ mod tests {
 
         let retrieved = get_s3_config(&pool).await.unwrap().unwrap();
         assert_eq!(retrieved.access_key_id, "AKIAIOSFODNN7EXAMPLE");
-        assert_eq!(retrieved.secret_access_key, "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
+        assert_eq!(
+            retrieved.secret_access_key,
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+        );
         assert_eq!(retrieved.bucket, "my-bucket");
         assert_eq!(retrieved.region, "us-east-1");
         assert_eq!(retrieved.endpoint, None);
@@ -369,7 +361,10 @@ mod tests {
         assert_eq!(retrieved.access_key_id, "KEY2");
         assert_eq!(retrieved.bucket, "bucket2");
         assert_eq!(retrieved.region, "us-west-2");
-        assert_eq!(retrieved.endpoint, Some("https://s3.example.com".to_string()));
+        assert_eq!(
+            retrieved.endpoint,
+            Some("https://s3.example.com".to_string())
+        );
     }
 
     #[tokio::test]
@@ -408,7 +403,10 @@ mod tests {
         save_s3_config(&pool, &system_config).await.unwrap();
 
         let retrieved = get_s3_config(&pool).await.unwrap().unwrap();
-        assert_eq!(retrieved.endpoint, Some("https://s3.custom.com".to_string()));
+        assert_eq!(
+            retrieved.endpoint,
+            Some("https://s3.custom.com".to_string())
+        );
     }
 
     #[tokio::test]
@@ -558,9 +556,16 @@ mod tests {
     #[tokio::test]
     async fn test_set_and_get_last_nightly_restart_date() {
         let pool = get_test_pool().await;
-        assert!(get_last_nightly_restart_date(&pool).await.unwrap().is_none());
+        assert!(
+            get_last_nightly_restart_date(&pool)
+                .await
+                .unwrap()
+                .is_none()
+        );
 
-        set_last_nightly_restart_date(&pool, "2026-07-15").await.unwrap();
+        set_last_nightly_restart_date(&pool, "2026-07-15")
+            .await
+            .unwrap();
         assert_eq!(
             get_last_nightly_restart_date(&pool).await.unwrap(),
             Some("2026-07-15".to_string())
@@ -568,7 +573,9 @@ mod tests {
 
         // Overwriting updates the same row rather than erroring or inserting
         // a second one.
-        set_last_nightly_restart_date(&pool, "2026-07-16").await.unwrap();
+        set_last_nightly_restart_date(&pool, "2026-07-16")
+            .await
+            .unwrap();
         assert_eq!(
             get_last_nightly_restart_date(&pool).await.unwrap(),
             Some("2026-07-16".to_string())
@@ -579,7 +586,9 @@ mod tests {
     async fn test_last_nightly_restart_date_independent_of_last_backup_date() {
         let pool = get_test_pool().await;
         set_last_backup_date(&pool, "2026-07-01").await.unwrap();
-        set_last_nightly_restart_date(&pool, "2026-07-02").await.unwrap();
+        set_last_nightly_restart_date(&pool, "2026-07-02")
+            .await
+            .unwrap();
 
         assert_eq!(
             get_last_backup_date(&pool).await.unwrap(),
@@ -619,9 +628,11 @@ mod tests {
         assert_eq!(get_github_token(&pool).await.unwrap(), None);
         set_github_token(&pool, "ghp_one").await.unwrap();
         set_github_token(&pool, "ghp_two").await.unwrap();
-        assert_eq!(get_github_token(&pool).await.unwrap().as_deref(), Some("ghp_two"));
+        assert_eq!(
+            get_github_token(&pool).await.unwrap().as_deref(),
+            Some("ghp_two")
+        );
         delete_github_token(&pool).await.unwrap();
         assert_eq!(get_github_token(&pool).await.unwrap(), None);
     }
-
 }

@@ -38,27 +38,45 @@ pub async fn execute(pool: &Pool<Sqlite>, app_name: &str) -> Result<()> {
         .await
         .map_err(AppCreateError::DatabaseError)?;
 
-    info!("Initialized default environment variables for app '{}'", app.name);
+    info!(
+        "Initialized default environment variables for app '{}'",
+        app.name
+    );
 
     // Initialize SQLite database for the app
     config::init_app_database(app_name)?;
 
     // Create dedicated volume for app database
-    let docker = docker::connect().await
+    let docker = docker::connect()
+        .await
         .map_err(|e| AppCreateError::DockerError(e.to_string()))?;
-    crate::volume::create_app_volume(&docker, &app.id).await
+    crate::volume::create_app_volume(&docker, &app.id)
+        .await
         .map_err(|e| AppCreateError::DockerError(format!("Failed to create app volume: {}", e)))?;
 
     // Initialize empty database in volume
     // Note: We don't have the image yet, so we can't discover user permissions
     // The database will be created with permissive settings, then corrected when the app first starts
-    crate::volume::init_app_database_in_volume(&docker, &app.id, &crate::volume::get_app_volume_name(&app.id), None)
-        .await
-        .map_err(|e| AppCreateError::DockerError(format!("Failed to initialize database in volume: {}", e)))?;
+    crate::volume::init_app_database_in_volume(
+        &docker,
+        &app.id,
+        &crate::volume::get_app_volume_name(&app.id),
+        None,
+    )
+    .await
+    .map_err(|e| {
+        AppCreateError::DockerError(format!("Failed to initialize database in volume: {}", e))
+    })?;
 
-    info!("Initialized SQLite database in volume for app '{}'", app.name);
+    info!(
+        "Initialized SQLite database in volume for app '{}'",
+        app.name
+    );
 
-    info!("Created app '{}' with SQLite database and volume litehouse-db-{}", app.name, app.id);
+    info!(
+        "Created app '{}' with SQLite database and volume litehouse-db-{}",
+        app.name, app.id
+    );
 
     Ok(())
 }

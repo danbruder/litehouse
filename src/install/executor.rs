@@ -1,9 +1,9 @@
 use anyhow::{Context, Result};
+use indicatif::ProgressBar;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use indicatif::ProgressBar;
 use tracing::{info, instrument};
 
 /// Execute a command locally
@@ -38,7 +38,8 @@ pub fn run_command_with_timeout(
     let stdout = child.stdout.take().context("Failed to capture stdout")?;
     let stderr = child.stderr.take().context("Failed to capture stderr")?;
 
-    let log_buffer: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::with_capacity(20)));
+    let log_buffer: Arc<Mutex<VecDeque<String>>> =
+        Arc::new(Mutex::new(VecDeque::with_capacity(20)));
     let all_output = Arc::new(Mutex::new(Vec::new()));
 
     // Clone Arcs for threads
@@ -133,11 +134,7 @@ pub fn run_command_with_timeout(
     if !status.success() {
         let all_lines = all_output.lock().unwrap();
         let output_str = all_lines.join("\n");
-        anyhow::bail!(
-            "Command failed:\nCommand: {}\nOutput: {}",
-            cmd,
-            output_str
-        );
+        anyhow::bail!("Command failed:\nCommand: {}\nOutput: {}", cmd, output_str);
     }
 
     // Return all output
@@ -153,7 +150,11 @@ pub fn run_as_user(user: &str, cmd: &str) -> Result<String> {
 
 /// Execute a command as a specific user with optional log window
 #[instrument(skip(log_window))]
-pub fn run_as_user_with_log(user: &str, cmd: &str, log_window: Option<&ProgressBar>) -> Result<String> {
+pub fn run_as_user_with_log(
+    user: &str,
+    cmd: &str,
+    log_window: Option<&ProgressBar>,
+) -> Result<String> {
     let sudo_command = format!("sudo -u {} bash -c '{}'", user, cmd.replace("'", "'\\''"));
     run_command_with_log(&sudo_command, log_window)
 }

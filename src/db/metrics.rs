@@ -162,15 +162,36 @@ mod tests {
     #[tokio::test]
     async fn insert_and_list_samples_since() {
         let pool = get_test_pool().await;
-        insert_sample(&pool, "2026-07-12T10:00:00+00:00", "server", Some(12.5), Some(1000), Some(2000))
-            .await
-            .unwrap();
-        insert_sample(&pool, "2026-07-12T10:01:00+00:00", "server", Some(15.0), Some(1100), Some(2000))
-            .await
-            .unwrap();
-        insert_sample(&pool, "2026-07-12T09:00:00+00:00", "server", Some(5.0), Some(900), Some(2000))
-            .await
-            .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "server",
+            Some(12.5),
+            Some(1000),
+            Some(2000),
+        )
+        .await
+        .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:01:00+00:00",
+            "server",
+            Some(15.0),
+            Some(1100),
+            Some(2000),
+        )
+        .await
+        .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T09:00:00+00:00",
+            "server",
+            Some(5.0),
+            Some(900),
+            Some(2000),
+        )
+        .await
+        .unwrap();
 
         let rows = list_samples_since(&pool, "server", "2026-07-12T10:00:00+00:00")
             .await
@@ -183,12 +204,26 @@ mod tests {
     #[tokio::test]
     async fn insert_sample_same_key_replaces_row() {
         let pool = get_test_pool().await;
-        insert_sample(&pool, "2026-07-12T10:00:00+00:00", "server", Some(10.0), None, None)
-            .await
-            .unwrap();
-        insert_sample(&pool, "2026-07-12T10:00:00+00:00", "server", Some(20.0), None, None)
-            .await
-            .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "server",
+            Some(10.0),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "server",
+            Some(20.0),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
 
         let rows = list_samples_since(&pool, "server", "2026-07-12T00:00:00+00:00")
             .await
@@ -200,19 +235,44 @@ mod tests {
     #[tokio::test]
     async fn rollup_hour_computes_avg_min_max_per_scope() {
         let pool = get_test_pool().await;
-        insert_sample(&pool, "2026-07-12T10:00:00+00:00", "server", Some(10.0), Some(1000), Some(500))
-            .await
-            .unwrap();
-        insert_sample(&pool, "2026-07-12T10:30:00+00:00", "server", Some(20.0), Some(2000), Some(500))
-            .await
-            .unwrap();
-        insert_sample(&pool, "2026-07-12T11:00:00+00:00", "server", Some(99.0), Some(9999), Some(500))
-            .await
-            .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "server",
+            Some(10.0),
+            Some(1000),
+            Some(500),
+        )
+        .await
+        .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:30:00+00:00",
+            "server",
+            Some(20.0),
+            Some(2000),
+            Some(500),
+        )
+        .await
+        .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T11:00:00+00:00",
+            "server",
+            Some(99.0),
+            Some(9999),
+            Some(500),
+        )
+        .await
+        .unwrap();
 
-        rollup_hour(&pool, "2026-07-12T10:00:00+00:00", "2026-07-12T11:00:00+00:00")
-            .await
-            .unwrap();
+        rollup_hour(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "2026-07-12T11:00:00+00:00",
+        )
+        .await
+        .unwrap();
 
         let rows = list_hourly_since(&pool, "server", "2026-07-12T00:00:00+00:00")
             .await
@@ -231,16 +291,31 @@ mod tests {
     #[tokio::test]
     async fn rollup_hour_is_idempotent() {
         let pool = get_test_pool().await;
-        insert_sample(&pool, "2026-07-12T10:00:00+00:00", "server", Some(10.0), Some(1000), Some(500))
-            .await
-            .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "server",
+            Some(10.0),
+            Some(1000),
+            Some(500),
+        )
+        .await
+        .unwrap();
 
-        rollup_hour(&pool, "2026-07-12T10:00:00+00:00", "2026-07-12T11:00:00+00:00")
-            .await
-            .unwrap();
-        rollup_hour(&pool, "2026-07-12T10:00:00+00:00", "2026-07-12T11:00:00+00:00")
-            .await
-            .unwrap();
+        rollup_hour(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "2026-07-12T11:00:00+00:00",
+        )
+        .await
+        .unwrap();
+        rollup_hour(
+            &pool,
+            "2026-07-12T10:00:00+00:00",
+            "2026-07-12T11:00:00+00:00",
+        )
+        .await
+        .unwrap();
 
         let rows = list_hourly_since(&pool, "server", "2026-07-12T00:00:00+00:00")
             .await
@@ -251,12 +326,26 @@ mod tests {
     #[tokio::test]
     async fn prune_samples_and_hourly_removes_only_old_rows() {
         let pool = get_test_pool().await;
-        insert_sample(&pool, "2026-07-01T00:00:00+00:00", "server", Some(1.0), None, None)
-            .await
-            .unwrap();
-        insert_sample(&pool, "2026-07-12T00:00:00+00:00", "server", Some(2.0), None, None)
-            .await
-            .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-01T00:00:00+00:00",
+            "server",
+            Some(1.0),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        insert_sample(
+            &pool,
+            "2026-07-12T00:00:00+00:00",
+            "server",
+            Some(2.0),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         prune_samples_older_than(&pool, "2026-07-11T00:00:00+00:00")
             .await
             .unwrap();
@@ -267,9 +356,13 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].ts, "2026-07-12T00:00:00+00:00");
 
-        rollup_hour(&pool, "2026-07-12T00:00:00+00:00", "2026-07-12T01:00:00+00:00")
-            .await
-            .unwrap();
+        rollup_hour(
+            &pool,
+            "2026-07-12T00:00:00+00:00",
+            "2026-07-12T01:00:00+00:00",
+        )
+        .await
+        .unwrap();
         prune_hourly_older_than(&pool, "2026-08-01T00:00:00+00:00")
             .await
             .unwrap();

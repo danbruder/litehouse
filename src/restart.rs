@@ -4,7 +4,7 @@ use bollard::Docker;
 use sqlx::{Pool, Sqlite};
 use tracing::instrument;
 
-use crate::commands::server::{try_lock_app, AppLocks};
+use crate::commands::server::{AppLocks, try_lock_app};
 use crate::commands::start::start_container;
 use crate::db;
 use crate::docker;
@@ -44,7 +44,10 @@ pub enum RestartError {
 /// never run), tonight's pass should run now. Pure and independent of
 /// Docker/DB so it's directly unit-testable; the scheduler loop in
 /// `commands::server::execute` calls this once per hourly tick.
-pub fn should_run_now(now_eastern: chrono::DateTime<chrono_tz::Tz>, last_run_date: Option<&str>) -> bool {
+pub fn should_run_now(
+    now_eastern: chrono::DateTime<chrono_tz::Tz>,
+    last_run_date: Option<&str>,
+) -> bool {
     if now_eastern.hour() != 3 {
         return false;
     }
@@ -88,7 +91,9 @@ pub async fn restart_one_app(
     }
 
     let Some(_guard) = try_lock_app(app_locks, &app.name) else {
-        return Ok(RestartOutcome::Skipped("app lock held by another operation"));
+        return Ok(RestartOutcome::Skipped(
+            "app lock held by another operation",
+        ));
     };
 
     // Re-check now that we hold the lock — it may have changed between the
@@ -115,9 +120,9 @@ pub async fn restart_one_app(
 
     let mut updated_app = app.clone();
     updated_app.state = crate::models::AppState::Running;
-    db::app::save(pool, &updated_app)
-        .await
-        .map_err(|e| RestartError::StartFailed(format!("restarted but failed to save state: {e}")))?;
+    db::app::save(pool, &updated_app).await.map_err(|e| {
+        RestartError::StartFailed(format!("restarted but failed to save state: {e}"))
+    })?;
 
     Ok(RestartOutcome::Restarted)
 }
@@ -200,7 +205,8 @@ mod tests {
     async fn restart_one_app_skips_when_not_running() {
         let pool = get_test_pool().await;
         let docker = crate::docker::connect().await.unwrap();
-        let locks: AppLocks = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+        let locks: AppLocks =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         // No container exists for this app name, so live_state reports Stopped.
         let app = make_app(&pool, "restart-test-not-running").await;
 
@@ -212,19 +218,20 @@ mod tests {
     async fn restart_one_app_skips_when_opted_out() {
         let pool = get_test_pool().await;
         let docker = crate::docker::connect().await.unwrap();
-        let locks: AppLocks = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+        let locks: AppLocks =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let app = make_app(&pool, "restart-test-opted-out").await;
-        crate::db::env_var::save(
-            &pool,
-            &EnvVar::new(&app.id, SKIP_ENV_VAR, "true"),
-        )
-        .await
-        .unwrap();
+        crate::db::env_var::save(&pool, &EnvVar::new(&app.id, SKIP_ENV_VAR, "true"))
+            .await
+            .unwrap();
 
         // Opt-out is checked before the live Docker state, so no real
         // container is needed to exercise this path.
         let outcome = restart_one_app(&pool, &docker, &locks, &app).await.unwrap();
-        assert_eq!(outcome, RestartOutcome::Skipped("opted out via LITEHOUSE_SKIP_NIGHTLY_RESTART"));
+        assert_eq!(
+            outcome,
+            RestartOutcome::Skipped("opted out via LITEHOUSE_SKIP_NIGHTLY_RESTART")
+        );
     }
 
     /// Requires Docker. Run with:
@@ -234,7 +241,8 @@ mod tests {
     async fn restart_one_app_restarts_a_running_container() {
         let pool = get_test_pool().await;
         let docker = crate::docker::connect().await.unwrap();
-        let locks: AppLocks = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+        let locks: AppLocks =
+            std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
 
         let app_name = "restart-test-live";
         let container_name = format!("{}-container", app_name);
@@ -243,7 +251,15 @@ mod tests {
         // Clean up any leftover container from a previous failed/interrupted run.
         let _ = crate::docker::test_helpers::cleanup_container(&container_name);
 
-        crate::docker::run(app_name, image_tag, vec![], vec![], crate::docker::DEFAULT_APP_MEMORY_LIMIT_MB).await.unwrap();
+        crate::docker::run(
+            app_name,
+            image_tag,
+            vec![],
+            vec![],
+            crate::docker::DEFAULT_APP_MEMORY_LIMIT_MB,
+        )
+        .await
+        .unwrap();
         assert!(crate::docker::test_helpers::is_container_started(&container_name).unwrap());
 
         let mut app = make_app(&pool, app_name).await;
@@ -256,7 +272,10 @@ mod tests {
         let state = crate::docker::test_helpers::get_container_state(&container_name).unwrap();
         assert_eq!(state, "running");
 
-        let reloaded = crate::db::app::get_by_name(&pool, app_name).await.unwrap().unwrap();
+        let reloaded = crate::db::app::get_by_name(&pool, app_name)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(reloaded.state, crate::models::AppState::Running);
 
         crate::docker::test_helpers::cleanup_container(&container_name).unwrap();

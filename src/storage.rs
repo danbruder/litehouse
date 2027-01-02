@@ -25,9 +25,9 @@
 //! new token.
 
 use anyhow::{Context, Result};
+use aws_sdk_s3::Client as S3Client;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::primitives::ByteStream;
-use aws_sdk_s3::Client as S3Client;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -93,7 +93,9 @@ pub fn validate_object_key(key: &str) -> Result<(), String> {
         .split('/')
         .any(|seg| seg.is_empty() || seg == "." || seg == "..")
     {
-        return Err("key must not start or end with '/', or contain '//', '.' or '..' segments".into());
+        return Err(
+            "key must not start or end with '/', or contain '//', '.' or '..' segments".into(),
+        );
     }
     Ok(())
 }
@@ -109,8 +111,8 @@ pub fn validate_list_prefix(prefix: &str) -> Result<(), String> {
 }
 
 fn token_mac(secret: &str, app_id: &str) -> String {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())
-        .expect("HMAC accepts keys of any length");
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts keys of any length");
     mac.update(app_id.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }
@@ -167,7 +169,9 @@ pub async fn get_or_create_secret(pool: &Pool<Sqlite>) -> Result<String> {
     .await
     .context("failed to initialize app storage secret")?;
 
-    read_secret(pool).await?.context("app storage secret is missing")
+    read_secret(pool)
+        .await?
+        .context("app storage secret is missing")
 }
 
 /// The storage token for `app` (what its container sees as
@@ -290,7 +294,12 @@ impl AppStorage {
         })
     }
 
-    pub async fn put(&self, key: &str, body: bytes::Bytes, content_type: Option<&str>) -> Result<()> {
+    pub async fn put(
+        &self,
+        key: &str,
+        body: bytes::Bytes,
+        content_type: Option<&str>,
+    ) -> Result<()> {
         let full_key = self.full_key(key);
         self.client
             .put_object()
@@ -316,9 +325,12 @@ impl AppStorage {
             .await
         {
             Ok(resp) => resp,
-            Err(e) if e.as_service_error().is_some_and(|se| se.is_no_such_key()) => return Ok(None),
+            Err(e) if e.as_service_error().is_some_and(|se| se.is_no_such_key()) => {
+                return Ok(None);
+            }
             Err(e) => {
-                return Err(e).with_context(|| format!("failed to get s3://{}/{full_key}", self.bucket))
+                return Err(e)
+                    .with_context(|| format!("failed to get s3://{}/{full_key}", self.bucket));
             }
         };
         let content_type = resp.content_type().map(str::to_string);
@@ -328,7 +340,10 @@ impl AppStorage {
             .await
             .with_context(|| format!("failed to read s3://{}/{full_key}", self.bucket))?
             .into_bytes();
-        Ok(Some(ObjectBody { bytes, content_type }))
+        Ok(Some(ObjectBody {
+            bytes,
+            content_type,
+        }))
     }
 
     /// Idempotent: deleting a missing key succeeds (S3 semantics).
@@ -386,7 +401,10 @@ mod tests {
 
     #[test]
     fn storage_layout_is_separate_from_backups() {
-        assert_eq!(storage_prefix_root(Some("prod"), "hello"), "prod/storage/hello/");
+        assert_eq!(
+            storage_prefix_root(Some("prod"), "hello"),
+            "prod/storage/hello/"
+        );
         assert_eq!(storage_prefix_root(None, "hello"), "storage/hello/");
         assert_eq!(storage_prefix_root(Some(""), "hello"), "storage/hello/");
         assert_eq!(
@@ -403,7 +421,15 @@ mod tests {
 
     #[test]
     fn validate_object_key_accepts_normal_keys() {
-        for key in ["a", "avatars/1.png", "a/b/c.txt", "with space.txt", "ünïcode/ok", "..hidden", "a.b"] {
+        for key in [
+            "a",
+            "avatars/1.png",
+            "a/b/c.txt",
+            "with space.txt",
+            "ünïcode/ok",
+            "..hidden",
+            "a.b",
+        ] {
             assert!(validate_object_key(key).is_ok(), "{key}");
         }
     }
@@ -412,7 +438,17 @@ mod tests {
     fn validate_object_key_rejects_escapes_and_junk() {
         let long = "x".repeat(MAX_KEY_LEN + 1);
         for key in [
-            "", "/abs", "trailing/", "a//b", "..", "../x", "a/../b", "./a", "a/.", "a\\b", "a\nb",
+            "",
+            "/abs",
+            "trailing/",
+            "a//b",
+            "..",
+            "../x",
+            "a/../b",
+            "./a",
+            "a/.",
+            "a\\b",
+            "a\nb",
             long.as_str(),
         ] {
             assert!(validate_object_key(key).is_err(), "{key:?}");
@@ -445,7 +481,14 @@ mod tests {
         let mac = token.rsplit_once('_').unwrap().1;
         assert_eq!(verify_token("secret", &format!("lhs_app-456_{mac}")), None);
 
-        for bad in ["", "lhs_", "lhs__abc", "nope", "lhs_app-123", "lhs_app-123_"] {
+        for bad in [
+            "",
+            "lhs_",
+            "lhs__abc",
+            "nope",
+            "lhs_app-123",
+            "lhs_app-123_",
+        ] {
             assert_eq!(verify_token("secret", bad), None, "{bad:?}");
         }
     }

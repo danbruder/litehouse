@@ -376,13 +376,17 @@ mod tests {
         let pool = get_test_pool().await;
         let app = App::new("rotateapp").unwrap();
         save(&pool, &app).await.unwrap();
-        set_deploy_token_hash(&pool, &app.id, "old-hash").await.unwrap();
+        set_deploy_token_hash(&pool, &app.id, "old-hash")
+            .await
+            .unwrap();
 
         // Mirror the handler's sequence: repo save first, then rotate.
         let mut updated = get_by_name(&pool, "rotateapp").await.unwrap().unwrap();
         updated.repo = Some("dan/rotateapp".to_string());
         save(&pool, &updated).await.unwrap();
-        set_deploy_token_hash(&pool, &app.id, "new-hash").await.unwrap();
+        set_deploy_token_hash(&pool, &app.id, "new-hash")
+            .await
+            .unwrap();
 
         let reloaded = get_by_name(&pool, "rotateapp").await.unwrap().unwrap();
         assert_eq!(reloaded.deploy_token_hash.as_deref(), Some("new-hash"));
@@ -411,7 +415,10 @@ mod tests {
         insert_or_ignore(&pool, &app).await.unwrap();
 
         let retrieved = get_by_id(&pool, &app.id).await.unwrap().unwrap();
-        assert_eq!(retrieved.image, None, "insert_or_ignore must not clobber the live row");
+        assert_eq!(
+            retrieved.image, None,
+            "insert_or_ignore must not clobber the live row"
+        );
     }
 
     #[tokio::test]

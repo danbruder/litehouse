@@ -195,9 +195,6 @@ pub fn get_app_dir(app_name: &str) -> Result<PathBuf, ConfigError> {
     Ok(app_dir)
 }
 
-
-
-
 /// Get the app binary path
 #[instrument]
 pub fn get_app_binary_path(app_name: &str) -> Result<PathBuf, ConfigError> {
@@ -399,7 +396,11 @@ impl ClientConfig {
             .ok()
             .filter(|d| !d.is_empty())
             .map(PathBuf::from)
-            .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".config")))
+            .or_else(|| {
+                std::env::var("HOME")
+                    .ok()
+                    .map(|h| PathBuf::from(h).join(".config"))
+            })
             .map(|d| d.join("litehouse"));
 
         match user_dir {
@@ -462,9 +463,10 @@ fn get_base_dir() -> PathBuf {
     // macOS (local dev): keep data under the user's home directory rather
     // than a hardcoded developer-specific path.
     if cfg!(target_os = "macos")
-        && let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".local/share/litehouse");
-        }
+        && let Ok(home) = std::env::var("HOME")
+    {
+        return PathBuf::from(home).join(".local/share/litehouse");
+    }
 
     PathBuf::from("/opt/litehouse")
 }
@@ -476,10 +478,22 @@ mod tests {
 
     #[test]
     fn api_base_url_normalizes_what_people_type() {
-        assert_eq!(api_base_url("https://admin.x.com"), "https://admin.x.com/api");
-        assert_eq!(api_base_url("https://admin.x.com/"), "https://admin.x.com/api");
-        assert_eq!(api_base_url("https://admin.x.com/api"), "https://admin.x.com/api");
-        assert_eq!(api_base_url(" https://admin.x.com/api/ "), "https://admin.x.com/api");
+        assert_eq!(
+            api_base_url("https://admin.x.com"),
+            "https://admin.x.com/api"
+        );
+        assert_eq!(
+            api_base_url("https://admin.x.com/"),
+            "https://admin.x.com/api"
+        );
+        assert_eq!(
+            api_base_url("https://admin.x.com/api"),
+            "https://admin.x.com/api"
+        );
+        assert_eq!(
+            api_base_url(" https://admin.x.com/api/ "),
+            "https://admin.x.com/api"
+        );
     }
 
     #[test]
@@ -507,7 +521,8 @@ mod tests {
         set_test_dirs(
             data_dir.path().to_path_buf(),
             config_dir.path().to_path_buf(),
-        ).unwrap();
+        )
+        .unwrap();
         (data_dir, config_dir)
     }
 

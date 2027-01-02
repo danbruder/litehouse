@@ -23,7 +23,10 @@ pub async fn insert(pool: &Pool<Sqlite>, deploy: &Deploy) -> Result<()> {
     .execute(pool)
     .await?;
 
-    debug!("Inserted deploy '{}' for app '{}'", deploy.id, deploy.app_id);
+    debug!(
+        "Inserted deploy '{}' for app '{}'",
+        deploy.id, deploy.app_id
+    );
 
     Ok(())
 }
@@ -52,6 +55,25 @@ pub async fn set_status(
     .await?;
 
     Ok(())
+}
+
+/// Mark every deploy still `in_progress` as failed. Called on boot: a deploy
+/// is only ever in progress inside a running server, so any left over was
+/// cut off by a restart (or a crash) and would otherwise show as running
+/// forever. Returns how many were marked.
+#[instrument(skip(pool))]
+pub async fn fail_interrupted(pool: &Pool<Sqlite>) -> Result<u64> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let line = format!("[{now}] Deploy failed: interrupted (the server restarted)\n");
+    let done = sqlx::query(
+        "UPDATE deploy SET status = 'failed', error = 'interrupted (the server restarted)', \
+         log = log || ?, updated_at = ? WHERE status = 'in_progress'",
+    )
+    .bind(line)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// Append one timestamped line to a deploy's log. Used to narrate the deploy
@@ -197,16 +219,40 @@ mod tests {
         let deploy = new_deploy(&app.id, "deployapp2:1");
         insert(&pool, &deploy).await.unwrap();
 
-        set_status(&pool, &deploy.id, "succeeded", None).await.unwrap();
+        set_status(&pool, &deploy.id, "succeeded", None)
+            .await
+            .unwrap();
 
         let latest = latest_for_app(&pool, &app.id).await.unwrap().unwrap();
         assert_eq!(latest.status, "succeeded");
         assert_eq!(latest.error, None);
 
-        set_status(&pool, &deploy.id, "failed", Some("boom")).await.unwrap();
+        set_status(&pool, &deploy.id, "failed", Some("boom"))
+            .await
+            .unwrap();
         let latest = latest_for_app(&pool, &app.id).await.unwrap().unwrap();
         assert_eq!(latest.status, "failed");
         assert_eq!(latest.error, Some("boom".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_fail_interrupted() {
+        let pool = get_test_pool().await;
+        let app = seed_app(&pool, "interrupted").await;
+        let stuck = new_deploy(&app.id, "img:1");
+        insert(&pool, &stuck).await.unwrap();
+        let mut done = new_deploy(&app.id, "img:2");
+        done.status = "succeeded".into();
+        insert(&pool, &done).await.unwrap();
+
+        assert_eq!(fail_interrupted(&pool).await.unwrap(), 1);
+        let stuck = get_by_id(&pool, &stuck.id).await.unwrap().unwrap();
+        assert_eq!(stuck.status, "failed");
+        assert!(stuck.log.contains("interrupted"));
+        assert_eq!(
+            get_by_id(&pool, &done.id).await.unwrap().unwrap().status,
+            "succeeded"
+        );
     }
 
     #[tokio::test]
@@ -218,7 +264,9 @@ mod tests {
         insert(&pool, &deploy).await.unwrap();
         assert_eq!(deploy.log, "");
 
-        append_log(&pool, &deploy.id, "Pulling image").await.unwrap();
+        append_log(&pool, &deploy.id, "Pulling image")
+            .await
+            .unwrap();
         append_log(&pool, &deploy.id, "Image pulled").await.unwrap();
 
         let found = get_by_id(&pool, &deploy.id).await.unwrap().unwrap();

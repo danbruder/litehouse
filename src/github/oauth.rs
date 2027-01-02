@@ -30,10 +30,7 @@ pub async fn start_device_flow(client_id: &str) -> Result<DeviceAuthResponse, OA
     let response = client
         .post(DEVICE_AUTH_URL)
         .header("Accept", "application/json")
-        .form(&[
-            ("client_id", client_id),
-            ("scope", DEFAULT_SCOPES),
-        ])
+        .form(&[("client_id", client_id), ("scope", DEFAULT_SCOPES)])
         .send()
         .await?;
 
@@ -56,10 +53,7 @@ pub enum PollResult {
 }
 
 /// Poll GitHub once for the access token (single attempt, non-blocking)
-pub async fn poll_once(
-    client_id: &str,
-    device_code: &str,
-) -> Result<PollResult, OAuthError> {
+pub async fn poll_once(client_id: &str, device_code: &str) -> Result<PollResult, OAuthError> {
     let client = Client::new();
 
     let response = client
@@ -85,7 +79,10 @@ pub async fn poll_once(
             access_token,
             scope,
             ..
-        } => Ok(PollResult::Success { access_token, scope }),
+        } => Ok(PollResult::Success {
+            access_token,
+            scope,
+        }),
         TokenResponse::Pending { error, .. } => match error.as_str() {
             "authorization_pending" | "slow_down" => Ok(PollResult::Pending),
             "expired_token" => Err(OAuthError::AuthorizationTimeout),

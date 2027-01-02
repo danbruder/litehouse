@@ -3,7 +3,7 @@
 //! app on the server, sets the `LITEHOUSE_DEPLOY_TOKEN` repo secret, and
 //! commits `.github/workflows/litehouse-deploy.yml`.
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
 
 use crate::api_client::ApiClient;
@@ -43,7 +43,10 @@ pub async fn provision_app(
         .split_once('/')
         .ok_or_else(|| anyhow!("repo must be in 'owner/name' form, got '{}'", repo))?;
 
-    let create_result = match api_client.create_app(app_name, Some(&repo), rotate_token).await {
+    let create_result = match api_client
+        .create_app(app_name, Some(&repo), rotate_token)
+        .await
+    {
         Ok(r) => r,
         Err(e) if !rotate_token && e.to_string().contains("already exists") => {
             return Err(anyhow!(
@@ -69,11 +72,18 @@ pub async fn provision_app(
         .unwrap_or_else(|| crate::workflow::DEFAULT_PLATFORM.to_string());
 
     let setup = async {
-        let token =
-            crate::commands::github_login::resolve_github_token(allow_interactive).await?;
-        let workflow =
-            crate::workflow::render_deploy_workflow(owner, repo_name, app_name, &hook_url, &platform);
-        wire_repo(&token, owner, repo_name, &create_result.deploy_token, &workflow).await?;
+        let token = crate::commands::github_login::resolve_github_token(allow_interactive).await?;
+        let workflow = crate::workflow::render_deploy_workflow(
+            owner, repo_name, app_name, &hook_url, &platform,
+        );
+        wire_repo(
+            &token,
+            owner,
+            repo_name,
+            &create_result.deploy_token,
+            &workflow,
+        )
+        .await?;
         Ok::<(), anyhow::Error>(())
     }
     .await;
@@ -217,7 +227,15 @@ mod tests {
 
     #[test]
     fn parse_repo_arg_rejects_junk() {
-        for input in ["", "dan", "dan/", "/app", "https://gitlab.com/dan/app", "dan/my app", "a/b/c"] {
+        for input in [
+            "",
+            "dan",
+            "dan/",
+            "/app",
+            "https://gitlab.com/dan/app",
+            "dan/my app",
+            "a/b/c",
+        ] {
             assert!(parse_repo_arg(input).is_err(), "{input}");
         }
     }

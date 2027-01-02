@@ -4,10 +4,10 @@ use tracing::{info, instrument};
 
 use crate::install::executor::run_command;
 use crate::install::phases::{
-    get_litehouse_uid, phase12_dial_stdio_cleanup_timer, phase13_weekly_reboot_timer,
-    phase14_os_security_updates, phase15_ci_deploy_wrapper, phase16_host_health_timer,
-    phase6a_pull_exact_litehouse_image, phase6a_pull_litehouse_image, phase6b_pull_images,
-    phase9b_start_litehouse_container,
+    get_litehouse_uid, phase6a_pull_exact_litehouse_image, phase6a_pull_litehouse_image,
+    phase6b_pull_images, phase9b_start_litehouse_container, phase12_dial_stdio_cleanup_timer,
+    phase13_weekly_reboot_timer, phase14_os_security_updates, phase15_ci_deploy_wrapper,
+    phase16_host_health_timer,
 };
 
 const GITHUB_REPO: &str = "danbruder/litehouse";
@@ -101,7 +101,11 @@ const INSTALL_PATH: &str = "/usr/local/bin/lh";
 /// upgrade`) keeps running against the old inode until it exits. This
 /// sidesteps `ETXTBSY` ("Text file busy"), which is what an in-place `cp`
 /// over the running binary triggers.
-fn stage_and_rename_commands(source_path: &str, install_path: &str, staging_path: &str) -> Vec<String> {
+fn stage_and_rename_commands(
+    source_path: &str,
+    install_path: &str,
+    staging_path: &str,
+) -> Vec<String> {
     vec![
         format!("cp '{}' '{}'", source_path, staging_path),
         format!("chmod +x '{}'", staging_path),
@@ -116,10 +120,7 @@ fn install_binary(binary_path: &str, log_window: Option<&ProgressBar>) -> Result
     if let Some(pb) = log_window {
         pb.set_message("Installing new binary...");
     }
-    info!(
-        "Installing binary from {} to {}",
-        binary_path, INSTALL_PATH
-    );
+    info!("Installing binary from {} to {}", binary_path, INSTALL_PATH);
 
     let staging_path = format!("{}.new", INSTALL_PATH);
 
@@ -165,7 +166,12 @@ fn parse_version(version_output: &str) -> String {
     version_output
         .split_whitespace()
         .last()
-        .filter(|s| s.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false))
+        .filter(|s| {
+            s.chars()
+                .next()
+                .map(|c| c.is_ascii_digit())
+                .unwrap_or(false)
+        })
         .unwrap_or("latest")
         .to_string()
 }
@@ -246,8 +252,11 @@ pub async fn execute(
     // Get the version reported by the *downloaded* binary directly (without
     // installing it yet), so we know which image tag to pull even though
     // the host binary install now happens last.
-    let new_version = run_command(&format!("'{}' --version 2>&1 || echo 'unknown'", binary_path))
-        .unwrap_or_else(|_| "unknown".to_string());
+    let new_version = run_command(&format!(
+        "'{}' --version 2>&1 || echo 'unknown'",
+        binary_path
+    ))
+    .unwrap_or_else(|_| "unknown".to_string());
     info!("New version: {}", new_version.trim());
 
     // Phase 2: Pull the matching litehouse-server image from GHCR
@@ -371,7 +380,10 @@ pub async fn execute(
     let binary_install_warning = match install_binary(&binary_path, Some(&log_window)) {
         Ok(()) => None,
         Err(e) => {
-            tracing::warn!("Host binary install failed (container already upgraded): {}", e);
+            tracing::warn!(
+                "Host binary install failed (container already upgraded): {}",
+                e
+            );
             Some(e.to_string())
         }
     };
@@ -400,13 +412,20 @@ pub async fn execute(
     if let Some(warning) = &binary_install_warning {
         println!("⚠ litehouse-server container upgraded, but host binary install failed");
         println!("  Error: {}", warning);
-        println!("  The container is running the new version; re-run `lh upgrade` to retry the host binary.");
+        println!(
+            "  The container is running the new version; re-run `lh upgrade` to retry the host binary."
+        );
     } else {
         println!("✓ litehouse upgraded successfully");
     }
     if let Some(warning) = &os_updates_warning {
-        println!("⚠ Could not enable automatic OS security updates: {}", warning);
-        println!("  Retry with `lh os-updates enable` (as root); check with `lh os-updates status`.");
+        println!(
+            "⚠ Could not enable automatic OS security updates: {}",
+            warning
+        );
+        println!(
+            "  Retry with `lh os-updates enable` (as root); check with `lh os-updates status`."
+        );
     }
     println!("  Previous: {}", current_version.trim());
     println!("  Current:  {}", new_version.trim());
@@ -421,11 +440,8 @@ mod tests {
 
     #[test]
     fn stage_and_rename_stages_on_same_filesystem_and_renames_over_target() {
-        let cmds = stage_and_rename_commands(
-            "/tmp/new-lh",
-            "/usr/local/bin/lh",
-            "/usr/local/bin/lh.new",
-        );
+        let cmds =
+            stage_and_rename_commands("/tmp/new-lh", "/usr/local/bin/lh", "/usr/local/bin/lh.new");
 
         assert_eq!(
             cmds,
@@ -439,9 +455,7 @@ mod tests {
         // The staging path must live in the same directory as the install
         // path, otherwise the final `mv` could cross filesystems and stop
         // being an atomic rename.
-        let staging_dir = std::path::Path::new(&cmds[0])
-            .to_string_lossy()
-            .to_string();
+        let staging_dir = std::path::Path::new(&cmds[0]).to_string_lossy().to_string();
         assert!(staging_dir.contains("/usr/local/bin/"));
     }
 

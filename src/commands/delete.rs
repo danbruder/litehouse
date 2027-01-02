@@ -39,29 +39,44 @@ pub async fn execute(pool: &Pool<Sqlite>, app_name: &str) -> DeleteResult<()> {
 
     // Try to stop the container, but don't fail if it doesn't exist
     if let Err(e) = docker::stop(&app).await {
-        tracing::warn!("Failed to stop container for app '{}': {}. Continuing with delete.", app_name, e);
+        tracing::warn!(
+            "Failed to stop container for app '{}': {}. Continuing with delete.",
+            app_name,
+            e
+        );
     }
 
     // Try to remove the Docker image, but don't fail if it doesn't exist
     if let Some(image_tag) = &app.image
-        && let Err(e) = docker::remove(image_tag).await {
-            // Check if it's a "not found" error - that's fine, image is already gone
-            let error_str = e.to_string();
-            if error_str.contains("No such image") || error_str.contains("404") {
-                tracing::info!("Image '{}' doesn't exist, skipping removal", image_tag);
-            } else {
-                tracing::warn!("Failed to remove image '{}': {}. Continuing with delete.", image_tag, e);
-            }
+        && let Err(e) = docker::remove(image_tag).await
+    {
+        // Check if it's a "not found" error - that's fine, image is already gone
+        let error_str = e.to_string();
+        if error_str.contains("No such image") || error_str.contains("404") {
+            tracing::info!("Image '{}' doesn't exist, skipping removal", image_tag);
+        } else {
+            tracing::warn!(
+                "Failed to remove image '{}': {}. Continuing with delete.",
+                image_tag,
+                e
+            );
         }
+    }
 
     // Delete app volume
     if let Err(e) = crate::volume::delete_app_volume(&docker_conn, &app.id).await {
-        tracing::warn!("Failed to delete app volume: {}. Continuing with delete.", e);
+        tracing::warn!(
+            "Failed to delete app volume: {}. Continuing with delete.",
+            e
+        );
     }
 
     // Delete the app's git repo on this server. Its S3 bundles are kept.
     if let Err(e) = crate::git_host::remove_repo(&app.name).await {
-        tracing::warn!("Failed to delete git repo: {:#}. Continuing with delete.", e);
+        tracing::warn!(
+            "Failed to delete git repo: {:#}. Continuing with delete.",
+            e
+        );
     }
 
     // Delete environment variables
@@ -141,7 +156,11 @@ mod tests {
             Ok(_) => {
                 // If deletion succeeded, verify all data is gone
                 let remaining_env_vars = env_var::get_by_app(&pool, &app.id).await.unwrap();
-                assert_eq!(remaining_env_vars.len(), 0, "Environment variables should be deleted");
+                assert_eq!(
+                    remaining_env_vars.len(),
+                    0,
+                    "Environment variables should be deleted"
+                );
 
                 let remaining_app = app::get_by_name(&pool, "test_delete_app").await.unwrap();
                 assert!(remaining_app.is_none(), "App should be deleted");
@@ -181,7 +200,7 @@ mod tests {
         let env_var1 = EnvVar::new(&app.id, "KEY1", "value1");
         let env_var2 = EnvVar::new(&app.id, "KEY2", "value2");
         let env_var3 = EnvVar::new(&app.id, "KEY3", "value3");
-        
+
         env_var::save(&pool, &env_var1).await.unwrap();
         env_var::save(&pool, &env_var2).await.unwrap();
         env_var::save(&pool, &env_var3).await.unwrap();

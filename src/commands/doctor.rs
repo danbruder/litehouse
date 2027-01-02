@@ -33,7 +33,12 @@ pub struct Check {
 
 impl Check {
     fn new(name: &'static str, status: Status, detail: impl Into<String>) -> Self {
-        Self { name, status, detail: detail.into(), fix: None }
+        Self {
+            name,
+            status,
+            detail: detail.into(),
+            fix: None,
+        }
     }
     fn fix(mut self, fix: impl Into<String>) -> Self {
         self.fix = Some(fix.into());
@@ -47,7 +52,12 @@ pub struct Report {
     pub checks: Vec<Check>,
 }
 
-pub async fn execute(api: &ApiClient, config: &ClientConfig, app: Option<&str>, json: bool) -> Result<()> {
+pub async fn execute(
+    api: &ApiClient,
+    config: &ClientConfig,
+    app: Option<&str>,
+    json: bool,
+) -> Result<()> {
     let mut checks = vec![server_check(api, config).await, github_token_check().await];
 
     let repo_root = git_root();
@@ -65,7 +75,11 @@ pub async fn execute(api: &ApiClient, config: &ClientConfig, app: Option<&str>, 
 
     match &repo_root {
         Some(root) => checks.extend(dockerfile_checks(root)),
-        None => checks.push(Check::new("dockerfile", Status::Skip, "not in a git repository")),
+        None => checks.push(Check::new(
+            "dockerfile",
+            Status::Skip,
+            "not in a git repository",
+        )),
     }
 
     if let Some(app) = app {
@@ -103,7 +117,11 @@ fn print_report(report: &Report) {
     println!();
     println!(
         "{}",
-        if report.ok { "Ready to deploy." } else { "Not ready: fix the FAIL items above and re-run `lh doctor`." }
+        if report.ok {
+            "Ready to deploy."
+        } else {
+            "Not ready: fix the FAIL items above and re-run `lh doctor`."
+        }
     );
 }
 
@@ -126,8 +144,12 @@ async fn server_check(api: &ApiClient, config: &ClientConfig) -> Check {
             }
             Check::new("server", Status::Ok, detail)
         }
-        Err(e) => Check::new("server", Status::Fail, format!("{} is not usable: {:#}", config.base_url, e))
-            .fix("check the URL and admin token (`lh connect <url> --token <TOKEN>`)"),
+        Err(e) => Check::new(
+            "server",
+            Status::Fail,
+            format!("{} is not usable: {:#}", config.base_url, e),
+        )
+        .fix("check the URL and admin token (`lh connect <url> --token <TOKEN>`)"),
     }
 }
 
@@ -135,8 +157,12 @@ async fn github_token_check() -> Check {
     let token = match crate::commands::github_login::resolve_github_token(false).await {
         Ok(t) => t,
         Err(_) => {
-            return Check::new("github", Status::Fail, "no GitHub token found ($GITHUB_TOKEN, `gh auth token`, or `lh github login`)")
-                .fix("`gh auth login -s workflow`, or export GITHUB_TOKEN with repo + workflow access")
+            return Check::new(
+                "github",
+                Status::Fail,
+                "no GitHub token found ($GITHUB_TOKEN, `gh auth token`, or `lh github login`)",
+            )
+            .fix("`gh auth login -s workflow`, or export GITHUB_TOKEN with repo + workflow access");
         }
     };
     let resp = reqwest::Client::new()
@@ -160,9 +186,17 @@ async fn github_token_check() -> Check {
                 .unwrap_or_else(|| "?".to_string());
             scope_check(&login, scopes.as_deref())
         }
-        Ok(r) => Check::new("github", Status::Fail, format!("GitHub rejected the token ({})", r.status()))
-            .fix("`gh auth login -s workflow`, or export a valid GITHUB_TOKEN"),
-        Err(e) => Check::new("github", Status::Warn, format!("could not reach GitHub to check the token: {e}")),
+        Ok(r) => Check::new(
+            "github",
+            Status::Fail,
+            format!("GitHub rejected the token ({})", r.status()),
+        )
+        .fix("`gh auth login -s workflow`, or export a valid GITHUB_TOKEN"),
+        Err(e) => Check::new(
+            "github",
+            Status::Warn,
+            format!("could not reach GitHub to check the token: {e}"),
+        ),
     }
 }
 
@@ -171,21 +205,49 @@ async fn github_token_check() -> Check {
 /// Fine-grained tokens send no header, so their permissions can't be read.
 fn scope_check(login: &str, scopes_header: Option<&str>) -> Check {
     let Some(header) = scopes_header else {
-        return Check::new("github", Status::Warn, format!("token for {login} (fine-grained; permissions not checkable)"))
-            .fix("the token needs Contents, Secrets and Workflows write access on the app's repo");
+        return Check::new(
+            "github",
+            Status::Warn,
+            format!("token for {login} (fine-grained; permissions not checkable)"),
+        )
+        .fix("the token needs Contents, Secrets and Workflows write access on the app's repo");
     };
-    let scopes: Vec<&str> = header.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
-    let missing: Vec<&str> = ["repo", "workflow"].into_iter().filter(|s| !scopes.contains(s)).collect();
+    let scopes: Vec<&str> = header
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let missing: Vec<&str> = ["repo", "workflow"]
+        .into_iter()
+        .filter(|s| !scopes.contains(s))
+        .collect();
     if missing.is_empty() {
-        Check::new("github", Status::Ok, format!("token for {login} has repo + workflow scopes"))
+        Check::new(
+            "github",
+            Status::Ok,
+            format!("token for {login} has repo + workflow scopes"),
+        )
     } else {
-        Check::new("github", Status::Fail, format!("token for {login} is missing scope(s): {}", missing.join(", ")))
-            .fix(format!("`gh auth refresh -h github.com -s {}`", missing.join(",")))
+        Check::new(
+            "github",
+            Status::Fail,
+            format!(
+                "token for {login} is missing scope(s): {}",
+                missing.join(", ")
+            ),
+        )
+        .fix(format!(
+            "`gh auth refresh -h github.com -s {}`",
+            missing.join(",")
+        ))
     }
 }
 
 fn git_root() -> Option<PathBuf> {
-    let out = Command::new("git").args(["rev-parse", "--show-toplevel"]).output().ok()?;
+    let out = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -203,12 +265,24 @@ fn dockerfile_checks(root: &Path) -> Vec<Check> {
         return vec![Check::new("dockerfile", Status::Fail, "no Dockerfile at the repo root")
             .fix("add a Dockerfile at the repo root (the deploy workflow builds `.`); see `lh agent-guide`")];
     };
-    let mut checks = vec![Check::new("dockerfile", Status::Ok, "Dockerfile at the repo root")];
+    let mut checks = vec![Check::new(
+        "dockerfile",
+        Status::Ok,
+        "Dockerfile at the repo root",
+    )];
     let ports = final_stage_tcp_exposes(&content);
     checks.push(match ports.iter().min() {
-        Some(port) => Check::new("port", Status::Ok, format!("HTTPS traffic will go to port {port} (lowest EXPOSEd TCP port)")),
-        None => Check::new("port", Status::Warn, "no EXPOSE in the final stage; litehouse will route to port 3000")
-            .fix("add `EXPOSE <port>` for the port your app listens on (bind 0.0.0.0, not localhost)"),
+        Some(port) => Check::new(
+            "port",
+            Status::Ok,
+            format!("HTTPS traffic will go to port {port} (lowest EXPOSEd TCP port)"),
+        ),
+        None => Check::new(
+            "port",
+            Status::Warn,
+            "no EXPOSE in the final stage; litehouse will route to port 3000",
+        )
+        .fix("add `EXPOSE <port>` for the port your app listens on (bind 0.0.0.0, not localhost)"),
     });
     checks
 }
@@ -241,17 +315,40 @@ async fn app_check(api: &ApiClient, app: &str, origin: Option<&str>) -> Check {
         Ok(Some(repo)) if origin.is_some_and(|o| !o.eq_ignore_ascii_case(&repo)) => Check::new(
             "app",
             Status::Warn,
-            format!("app '{app}' deploys from {repo}, but this repo's origin is {}", origin.unwrap_or("?")),
+            format!(
+                "app '{app}' deploys from {repo}, but this repo's origin is {}",
+                origin.unwrap_or("?")
+            ),
         )
-        .fix(format!("run from {repo}'s checkout, or re-link with `lh create {app} --rotate-token`")),
-        Ok(Some(repo)) => Check::new("app", Status::Ok, format!("app '{app}' exists, deploys from {repo}")),
-        Ok(None) => Check::new("app", Status::Warn, format!("app '{app}' exists but has no linked repo"))
-            .fix(format!("`lh create {app} --rotate-token` to link it and commit the deploy workflow")),
-        Err(e) if e.to_string().contains("not found") => {
-            Check::new("app", Status::Skip, format!("app '{app}' doesn't exist yet"))
-                .fix(format!("`lh create {app}` registers it and commits the deploy workflow"))
-        }
-        Err(e) => Check::new("app", Status::Fail, format!("could not look up app '{app}': {e:#}")),
+        .fix(format!(
+            "run from {repo}'s checkout, or re-link with `lh create {app} --rotate-token`"
+        )),
+        Ok(Some(repo)) => Check::new(
+            "app",
+            Status::Ok,
+            format!("app '{app}' exists, deploys from {repo}"),
+        ),
+        Ok(None) => Check::new(
+            "app",
+            Status::Warn,
+            format!("app '{app}' exists but has no linked repo"),
+        )
+        .fix(format!(
+            "`lh create {app} --rotate-token` to link it and commit the deploy workflow"
+        )),
+        Err(e) if e.to_string().contains("not found") => Check::new(
+            "app",
+            Status::Skip,
+            format!("app '{app}' doesn't exist yet"),
+        )
+        .fix(format!(
+            "`lh create {app}` registers it and commits the deploy workflow"
+        )),
+        Err(e) => Check::new(
+            "app",
+            Status::Fail,
+            format!("could not look up app '{app}': {e:#}"),
+        ),
     }
 }
 
@@ -275,7 +372,10 @@ mod tests {
 
     #[test]
     fn token_with_repo_and_workflow_passes() {
-        assert_eq!(scope_check("dan", Some("repo, workflow, read:org")).status, Status::Ok);
+        assert_eq!(
+            scope_check("dan", Some("repo, workflow, read:org")).status,
+            Status::Ok
+        );
     }
 
     #[test]

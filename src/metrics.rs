@@ -19,7 +19,14 @@ pub struct ProcStatCpu {
 
 impl ProcStatCpu {
     fn total(&self) -> u64 {
-        self.user + self.nice + self.system + self.idle + self.iowait + self.irq + self.softirq + self.steal
+        self.user
+            + self.nice
+            + self.system
+            + self.idle
+            + self.iowait
+            + self.irq
+            + self.softirq
+            + self.steal
     }
     fn idle_total(&self) -> u64 {
         self.idle + self.iowait
@@ -70,9 +77,15 @@ pub fn mem_usage_from_meminfo(contents: &str) -> Option<(i64, i64)> {
     let mut available_kb = None;
     for line in contents.lines() {
         if let Some(rest) = line.strip_prefix("MemTotal:") {
-            total_kb = rest.split_whitespace().next().and_then(|s| s.parse::<i64>().ok());
+            total_kb = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<i64>().ok());
         } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-            available_kb = rest.split_whitespace().next().and_then(|s| s.parse::<i64>().ok());
+            available_kb = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<i64>().ok());
         }
     }
     let total_kb = total_kb?;
@@ -98,7 +111,10 @@ pub fn parse_df_output(stdout: &str) -> Option<(i64, i64)> {
 /// `None` when either delta is non-positive (e.g. a container's very first
 /// sample).
 pub fn cpu_pct_from_docker_stats(curr: &CPUStats, prev: &CPUStats) -> Option<f64> {
-    let cpu_delta = curr.cpu_usage.total_usage.checked_sub(prev.cpu_usage.total_usage)?;
+    let cpu_delta = curr
+        .cpu_usage
+        .total_usage
+        .checked_sub(prev.cpu_usage.total_usage)?;
     let system_delta = curr.system_cpu_usage?.checked_sub(prev.system_cpu_usage?)?;
     if cpu_delta == 0 || system_delta == 0 {
         return None;
@@ -107,9 +123,9 @@ pub fn cpu_pct_from_docker_stats(curr: &CPUStats, prev: &CPUStats) -> Option<f64
     Some((cpu_delta as f64 / system_delta as f64) * online_cpus * 100.0)
 }
 
-use anyhow::{anyhow, Result};
-use bollard::container::{Stats, StatsOptions};
+use anyhow::{Result, anyhow};
 use bollard::Docker;
+use bollard::container::{Stats, StatsOptions};
 use chrono::Timelike;
 use futures_util::StreamExt;
 use std::collections::HashMap;
@@ -131,7 +147,10 @@ pub async fn disk_usage() -> Result<(i64, i64)> {
     let dir = config::get_backups_dir().map_err(|e| anyhow!("{e}"))?;
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        tokio::process::Command::new("df").arg("-B1").arg(&dir).output(),
+        tokio::process::Command::new("df")
+            .arg("-B1")
+            .arg(&dir)
+            .output(),
     )
     .await
     .map_err(|_| anyhow!("df timed out after 5s"))??;
@@ -143,11 +162,19 @@ pub async fn disk_usage() -> Result<(i64, i64)> {
 }
 
 async fn docker_stats_once(docker: &Docker, container_name: &str) -> Result<Stats> {
-    let mut stream = docker.stats(container_name, Some(StatsOptions { stream: false, one_shot: false }));
+    let mut stream = docker.stats(
+        container_name,
+        Some(StatsOptions {
+            stream: false,
+            one_shot: false,
+        }),
+    );
     match stream.next().await {
         Some(Ok(stats)) => Ok(stats),
         Some(Err(e)) => Err(e.into()),
-        None => Err(anyhow!("no stats returned for container '{container_name}'")),
+        None => Err(anyhow!(
+            "no stats returned for container '{container_name}'"
+        )),
     }
 }
 
@@ -196,11 +223,17 @@ pub async fn run_tick(
     }
 }
 
-async fn sample_server(pool: &sqlx::Pool<sqlx::Sqlite>, ts: &str, prev_host_cpu: &mut Option<ProcStatCpu>) {
+async fn sample_server(
+    pool: &sqlx::Pool<sqlx::Sqlite>,
+    ts: &str,
+    prev_host_cpu: &mut Option<ProcStatCpu>,
+) {
     let cpu_pct = match tokio::fs::read_to_string("/proc/stat").await {
         Ok(contents) => match parse_proc_stat_cpu_line(&contents) {
             Some(curr) => {
-                let pct = prev_host_cpu.as_ref().and_then(|prev| cpu_pct_from_proc_stat(prev, &curr));
+                let pct = prev_host_cpu
+                    .as_ref()
+                    .and_then(|prev| cpu_pct_from_proc_stat(prev, &curr));
                 *prev_host_cpu = Some(curr);
                 pct
             }
@@ -218,7 +251,9 @@ async fn sample_server(pool: &sqlx::Pool<sqlx::Sqlite>, ts: &str, prev_host_cpu:
     let mem_bytes = mem_usage().await.map(|(used, _)| used).ok();
     let disk_bytes = disk_usage().await.map(|(used, _)| used).ok();
 
-    if let Err(e) = db::metrics::insert_sample(pool, ts, "server", cpu_pct, mem_bytes, disk_bytes).await {
+    if let Err(e) =
+        db::metrics::insert_sample(pool, ts, "server", cpu_pct, mem_bytes, disk_bytes).await
+    {
         warn!("metrics: failed to save server sample: {e:#}");
     }
 }
@@ -231,7 +266,9 @@ async fn sample_app(
     tick_count: u64,
     prev_app_disk: &mut HashMap<String, i64>,
 ) {
-    let live = crate::docker::live_state(&app.name).await.unwrap_or(app.state);
+    let live = crate::docker::live_state(&app.name)
+        .await
+        .unwrap_or(app.state);
     if live != crate::models::AppState::Running {
         return;
     }
@@ -243,7 +280,10 @@ async fn sample_app(
             stats.memory_stats.usage.map(|u| u as i64),
         ),
         Err(e) => {
-            warn!("metrics: failed to sample container stats for '{}': {e:#}", app.name);
+            warn!(
+                "metrics: failed to sample container stats for '{}': {e:#}",
+                app.name
+            );
             (None, None)
         }
     };
@@ -255,7 +295,10 @@ async fn sample_app(
                 Some(size)
             }
             Err(e) => {
-                warn!("metrics: failed to measure data volume for '{}': {e:#}", app.name);
+                warn!(
+                    "metrics: failed to measure data volume for '{}': {e:#}",
+                    app.name
+                );
                 prev_app_disk.get(&app.id).copied()
             }
         }
@@ -263,8 +306,13 @@ async fn sample_app(
         prev_app_disk.get(&app.id).copied()
     };
 
-    if let Err(e) = db::metrics::insert_sample(pool, ts, &app.id, cpu_pct, mem_bytes, disk_bytes).await {
-        warn!("metrics: failed to save sample for app '{}': {e:#}", app.name);
+    if let Err(e) =
+        db::metrics::insert_sample(pool, ts, &app.id, cpu_pct, mem_bytes, disk_bytes).await
+    {
+        warn!(
+            "metrics: failed to save sample for app '{}': {e:#}",
+            app.name
+        );
     }
 }
 
@@ -302,7 +350,16 @@ mod tests {
     use super::*;
 
     fn cpu(user: u64, idle: u64) -> ProcStatCpu {
-        ProcStatCpu { user, nice: 0, system: 0, idle, iowait: 0, irq: 0, softirq: 0, steal: 0 }
+        ProcStatCpu {
+            user,
+            nice: 0,
+            system: 0,
+            idle,
+            iowait: 0,
+            irq: 0,
+            softirq: 0,
+            steal: 0,
+        }
     }
 
     #[test]
@@ -368,7 +425,11 @@ mod tests {
             },
             system_cpu_usage: Some(system_cpu_usage),
             online_cpus: Some(online_cpus),
-            throttling_data: bollard::container::ThrottlingData { periods: 0, throttled_periods: 0, throttled_time: 0 },
+            throttling_data: bollard::container::ThrottlingData {
+                periods: 0,
+                throttled_periods: 0,
+                throttled_time: 0,
+            },
         }
     }
 

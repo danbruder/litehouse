@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::models::{now, UtcDateTime};
+use crate::models::{UtcDateTime, now};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemConfig {
@@ -44,7 +44,10 @@ impl SystemConfig {
             s3_bucket: Some(s3_config.bucket.clone()),
             s3_region: Some(s3_config.region.clone()),
             s3_endpoint: s3_config.endpoint.clone(),
-            s3_path_prefix: s3_config.path_prefix.clone().or(Some("litehouse".to_string())),
+            s3_path_prefix: s3_config
+                .path_prefix
+                .clone()
+                .or(Some("litehouse".to_string())),
             ghcr_token: None,
             created_at: now(),
             updated_at: now(),

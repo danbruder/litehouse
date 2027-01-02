@@ -55,7 +55,8 @@ pub fn parse_repo_url(url: &str) -> Result<(String, String), GitHubApiError> {
 
     // Handle SSH URLs: git@github.com:owner/repo.git
     if url.starts_with("git@github.com:") {
-        let path = url.strip_prefix("git@github.com:")
+        let path = url
+            .strip_prefix("git@github.com:")
             .ok_or_else(|| GitHubApiError::InvalidRepoUrl(url.to_string()))?;
         let path = path.trim_end_matches(".git");
         let parts: Vec<&str> = path.split('/').collect();
@@ -112,7 +113,10 @@ pub async fn create_webhook(
         .post(&url)
         .header("Accept", "application/vnd.github+json")
         .header("Authorization", format!("Bearer {}", token))
-        .header("User-Agent", format!("litehouse/{}", env!("CARGO_PKG_VERSION")))
+        .header(
+            "User-Agent",
+            format!("litehouse/{}", env!("CARGO_PKG_VERSION")),
+        )
         .header("X-GitHub-Api-Version", "2022-11-28")
         .json(&request)
         .send()
@@ -142,7 +146,10 @@ pub async fn delete_webhook(
     webhook_id: i64,
 ) -> Result<(), GitHubApiError> {
     let client = Client::new();
-    let url = format!("{}/repos/{}/{}/hooks/{}", GITHUB_API_BASE, owner, repo, webhook_id);
+    let url = format!(
+        "{}/repos/{}/{}/hooks/{}",
+        GITHUB_API_BASE, owner, repo, webhook_id
+    );
 
     debug!("Deleting webhook {} from {}/{}", webhook_id, owner, repo);
 
@@ -150,7 +157,10 @@ pub async fn delete_webhook(
         .delete(&url)
         .header("Accept", "application/vnd.github+json")
         .header("Authorization", format!("Bearer {}", token))
-        .header("User-Agent", format!("litehouse/{}", env!("CARGO_PKG_VERSION")))
+        .header(
+            "User-Agent",
+            format!("litehouse/{}", env!("CARGO_PKG_VERSION")),
+        )
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
         .await?;
@@ -185,7 +195,10 @@ pub async fn list_webhooks(
         .get(&url)
         .header("Accept", "application/vnd.github+json")
         .header("Authorization", format!("Bearer {}", token))
-        .header("User-Agent", format!("litehouse/{}", env!("CARGO_PKG_VERSION")))
+        .header(
+            "User-Agent",
+            format!("litehouse/{}", env!("CARGO_PKG_VERSION")),
+        )
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
         .await?;

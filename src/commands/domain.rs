@@ -26,7 +26,12 @@ type Result_<T> = Result<T, DomainError>;
 /// Add a custom top-level domain to `app_name`'s route, alongside its
 /// derived `{name}.{server_domain}` host, and resync Caddy.
 #[instrument(skip(pool, docker))]
-pub async fn add(pool: &Pool<Sqlite>, docker: &Docker, app_name: &str, domain: &str) -> Result_<()> {
+pub async fn add(
+    pool: &Pool<Sqlite>,
+    docker: &Docker,
+    app_name: &str,
+    domain: &str,
+) -> Result_<()> {
     let domain = domain.trim();
     if !is_valid_domain(domain) {
         return Err(DomainError::InvalidDomain(domain.to_string()));
@@ -40,7 +45,8 @@ pub async fn add(pool: &Pool<Sqlite>, docker: &Docker, app_name: &str, domain: &
     if !domains.iter().any(|d| d == domain) {
         domains.push(domain.to_string());
     }
-    app.custom_domains = Some(serde_json::to_string(&domains).expect("Vec<String> always serializes"));
+    app.custom_domains =
+        Some(serde_json::to_string(&domains).expect("Vec<String> always serializes"));
 
     db::app::save(pool, &app).await?;
     info!("Added custom domain '{}' to app '{}'", domain, app_name);
@@ -62,7 +68,12 @@ pub async fn add(pool: &Pool<Sqlite>, docker: &Docker, app_name: &str, domain: &
 
 /// Remove a custom top-level domain from `app_name`'s route and resync Caddy.
 #[instrument(skip(pool, docker))]
-pub async fn remove(pool: &Pool<Sqlite>, docker: &Docker, app_name: &str, domain: &str) -> Result_<()> {
+pub async fn remove(
+    pool: &Pool<Sqlite>,
+    docker: &Docker,
+    app_name: &str,
+    domain: &str,
+) -> Result_<()> {
     let domain = domain.trim();
 
     let mut app = db::app::get_by_name(pool, app_name)

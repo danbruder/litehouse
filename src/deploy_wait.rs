@@ -8,7 +8,7 @@
 //! available, watches that commit's Actions run so a failed image build is
 //! reported as soon as it fails instead of as a timeout minutes later.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use std::time::{Duration, Instant};
 
 use crate::api_client::{ApiClient, DeployListItem};
@@ -73,11 +73,17 @@ impl Outcome {
                 run.html_url,
                 run.id
             ),
-            Outcome::TimedOut { deploy: Some(_), .. } => format!(
+            Outcome::TimedOut {
+                deploy: Some(_), ..
+            } => format!(
                 "Timed out after {}s waiting for deploy to finish (still in_progress)",
                 timeout_secs
             ),
-            Outcome::TimedOut { deploy: None, build, checked_build } => {
+            Outcome::TimedOut {
+                deploy: None,
+                build,
+                checked_build,
+            } => {
                 let mut msg = format!(
                     "Timed out after {}s waiting for {} to be registered",
                     timeout_secs, what
@@ -140,7 +146,12 @@ impl BuildWatch {
 pub fn resolve_sha(input: &str) -> Result<String> {
     let input = input.trim();
     let parsed = std::process::Command::new("git")
-        .args(["rev-parse", "--verify", "--quiet", &format!("{input}^{{commit}}")])
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{input}^{{commit}}"),
+        ])
         .output();
     if let Ok(out) = parsed
         && out.status.success()
@@ -269,7 +280,10 @@ mod tests {
 
     #[test]
     fn without_sha_targets_newest_deploy() {
-        let deploys = vec![deploy("2", Some("bbb"), "succeeded"), deploy("1", Some("aaa"), "failed")];
+        let deploys = vec![
+            deploy("2", Some("bbb"), "succeeded"),
+            deploy("1", Some("aaa"), "failed"),
+        ];
         assert_eq!(target(&deploys, None).unwrap().id, "2");
     }
 
@@ -305,8 +319,8 @@ mod tests {
     /// Serve a scripted sequence of deploy lists at `/api/apps/app/deploys`
     /// (one per request, repeating the last) and return an ApiClient for it.
     async fn scripted_server(responses: Vec<serde_json::Value>) -> ApiClient {
-        use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
 
         let calls = Arc::new(AtomicUsize::new(0));
         let responses = Arc::new(responses);
@@ -316,14 +330,20 @@ mod tests {
                 let calls = calls.clone();
                 let responses = responses.clone();
                 async move {
-                    let i = calls.fetch_add(1, Ordering::SeqCst).min(responses.len() - 1);
+                    let i = calls
+                        .fetch_add(1, Ordering::SeqCst)
+                        .min(responses.len() - 1);
                     axum::Json(responses[i].clone())
                 }
             }),
         );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        tokio::spawn(axum::Server::from_tcp(listener).unwrap().serve(app.into_make_service()));
+        tokio::spawn(
+            axum::Server::from_tcp(listener)
+                .unwrap()
+                .serve(app.into_make_service()),
+        );
 
         ApiClient::new(crate::config::ClientConfig {
             base_url: format!("http://{addr}/api"),
@@ -352,7 +372,9 @@ mod tests {
         ])
         .await;
 
-        let (outcome, _) = wait(&api, "app", Some("bbbbbbb"), 20, 30, None).await.unwrap();
+        let (outcome, _) = wait(&api, "app", Some("bbbbbbb"), 20, 30, None)
+            .await
+            .unwrap();
         match outcome {
             Outcome::Failed(d) => assert_eq!(d.id, "2"),
             other => panic!("expected the new deploy's failure, got {other:?}"),
@@ -361,21 +383,47 @@ mod tests {
 
     #[tokio::test]
     async fn times_out_when_the_commit_never_deploys() {
-        let api = scripted_server(vec![serde_json::json!([json_deploy("1", "aaaaaaa", "succeeded")])]).await;
-        let (outcome, _) = wait(&api, "app", Some("bbbbbbb"), 20, 0, None).await.unwrap();
+        let api = scripted_server(vec![serde_json::json!([json_deploy(
+            "1",
+            "aaaaaaa",
+            "succeeded"
+        )])])
+        .await;
+        let (outcome, _) = wait(&api, "app", Some("bbbbbbb"), 20, 0, None)
+            .await
+            .unwrap();
         assert!(matches!(outcome, Outcome::TimedOut { deploy: None, .. }));
         assert_eq!(outcome.exit_code(), 2);
     }
 
     #[test]
     fn exit_codes_follow_the_documented_contract() {
-        assert_eq!(Outcome::Succeeded(deploy("1", None, "succeeded")).exit_code(), 0);
+        assert_eq!(
+            Outcome::Succeeded(deploy("1", None, "succeeded")).exit_code(),
+            0
+        );
         assert_eq!(Outcome::Failed(deploy("1", None, "failed")).exit_code(), 1);
-        let timed_out = Outcome::TimedOut { deploy: None, build: None, checked_build: false };
+        let timed_out = Outcome::TimedOut {
+            deploy: None,
+            build: None,
+            checked_build: false,
+        };
         assert_eq!(timed_out.exit_code(), 2);
         // Never claim "no run found" when GitHub wasn't asked.
-        assert!(!timed_out.message("app", Some("abc1234"), 5).contains("No GitHub Actions run found"));
-        let checked = Outcome::TimedOut { deploy: None, build: None, checked_build: true };
-        assert!(checked.message("app", Some("abc1234"), 5).contains("No GitHub Actions run found"));
+        assert!(
+            !timed_out
+                .message("app", Some("abc1234"), 5)
+                .contains("No GitHub Actions run found")
+        );
+        let checked = Outcome::TimedOut {
+            deploy: None,
+            build: None,
+            checked_build: true,
+        };
+        assert!(
+            checked
+                .message("app", Some("abc1234"), 5)
+                .contains("No GitHub Actions run found")
+        );
     }
 }

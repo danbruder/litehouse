@@ -452,7 +452,10 @@ pub fn pull_litehouse_image_script(version: &str) -> String {
 /// false a missing tag fails the script instead of silently pulling
 /// `:latest`. Used by `lh upgrade --image-tag`, where the caller names an
 /// exact per-commit image and running anything else would be wrong.
-pub fn pull_litehouse_image_script_with_fallback(version: &str, fallback_to_latest: bool) -> String {
+pub fn pull_litehouse_image_script_with_fallback(
+    version: &str,
+    fallback_to_latest: bool,
+) -> String {
     if !fallback_to_latest {
         return format!(
             r#"#!/bin/bash
@@ -710,7 +713,10 @@ mod tests {
         assert!(script.contains("systemctl restart apt-daily.timer apt-daily-upgrade.timer"));
         // Every heredoc body ends in a newline before its terminator.
         assert!(!script.contains("\"LH_EOF"));
-        assert_eq!(script.matches("<<'LH_EOF'").count(), script.matches("\nLH_EOF\n").count());
+        assert_eq!(
+            script.matches("<<'LH_EOF'").count(),
+            script.matches("\nLH_EOF\n").count()
+        );
     }
 
     #[test]
