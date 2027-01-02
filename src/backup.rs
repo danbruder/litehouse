@@ -362,6 +362,32 @@ tar czf /backup/files.tar.gz --exclude='*.db' --exclude='*.sqlite' --exclude='*.
     .to_string()
 }
 
+/// The snapshot container's config. It runs as root (`user: 0`):
+/// keinos/sqlite3 defaults to its own non-root `sqlite` user, which can't
+/// enter a `/data` that `volume::init_app_volume` made `0770` for an image
+/// with a numeric `USER` (every artifact app with `[run] user`, e.g. up).
+/// `/data` is mounted read-only, so root here can read but not change it.
+fn snapshot_container_config(
+    app_volume: &str,
+    staged_dir: &str,
+    script: String,
+) -> ContainerConfig<String> {
+    ContainerConfig {
+        image: Some("keinos/sqlite3:latest".to_string()),
+        user: Some("0".to_string()),
+        entrypoint: Some(vec!["sh".to_string()]),
+        cmd: Some(vec!["-c".to_string(), script]),
+        host_config: Some(HostConfig {
+            binds: Some(vec![
+                format!("{}:/data:ro", app_volume),
+                format!("{}:/backup", staged_dir),
+            ]),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 /// Run the one-shot `keinos/sqlite3` snapshot container for `app`, staging
 /// its output under `{backups_dir}/{app}`. That per-app directory (not the
 /// whole backups dir) is what's bind-mounted at `/backup`, so even a
@@ -416,19 +442,7 @@ async fn run_snapshot_container(
         )
         .await;
 
-    let container_config = ContainerConfig {
-        image: Some("keinos/sqlite3:latest".to_string()),
-        entrypoint: Some(vec!["sh".to_string()]),
-        cmd: Some(vec!["-c".to_string(), script]),
-        host_config: Some(HostConfig {
-            binds: Some(vec![
-                format!("{}:/data:ro", app_volume),
-                format!("{}:/backup", staged_dir_str),
-            ]),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let container_config = snapshot_container_config(&app_volume, staged_dir_str, script);
 
     let container = docker
         .create_container(
@@ -1746,6 +1760,14 @@ async fn restore_repo(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn snapshot_container_runs_as_root_with_data_read_only() {
+        let c = snapshot_container_config("vol", "/stage/up", String::new());
+        assert_eq!(c.user.as_deref(), Some("0"));
+        let binds = c.host_config.unwrap().binds.unwrap();
+        assert!(binds.contains(&"vol:/data:ro".to_string()));
+    }
     use super::*;
 
     #[test]

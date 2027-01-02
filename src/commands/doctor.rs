@@ -154,17 +154,18 @@ async fn server_check(api: &ApiClient, config: &ClientConfig) -> Check {
 }
 
 async fn github_token_check() -> Check {
-    let token = match crate::commands::github_login::resolve_github_token(false).await {
-        Ok(t) => t,
-        Err(_) => {
-            return Check::new(
+    let token =
+        match crate::commands::github_login::resolve_github_token(false).await {
+            Ok(t) => t,
+            Err(_) => {
+                return Check::new(
                 "github",
                 Status::Fail,
                 "no GitHub token found ($GITHUB_TOKEN, `gh auth token`, or `lh github login`)",
             )
             .fix("`gh auth login -s workflow`, or export GITHUB_TOKEN with repo + workflow access");
-        }
-    };
+            }
+        };
     let resp = reqwest::Client::new()
         .get("https://api.github.com/user")
         .bearer_auth(&token)
