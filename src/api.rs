@@ -50,6 +50,7 @@ pub fn create_api_router(state: Arc<RwLock<AppState>>) -> Router {
         .route("/apps/:name/deploy", post(deploy_app))
         .route("/apps/:name/deploys", get(list_deploys))
         .route("/apps/:name/artifacts", get(list_artifacts))
+        .route("/apps/:name/ship-token", post(mint_ship_token))
         .route("/apps/:name/env", post(set_env))
         .route("/apps/:name/env", get(get_env))
         .route("/apps/:name/domains", get(list_domains))
@@ -761,7 +762,11 @@ async fn put_artifact(
     };
     let is_admin = crate::auth::constant_time_eq(&token, crate::auth::internal_token())
         || crate::auth::token_authorized(Some(&token), &admin_hash);
-    if !(is_admin || hook_authorized(&token, app.as_ref())) {
+    let app_ok = match app.as_ref() {
+        Some(app) => crate::ship_token::app_token_ok(&pool, &token, app).await,
+        None => false,
+    };
+    if !(is_admin || app_ok) {
         return unauthorized();
     }
     let Some(app) = app else {
@@ -812,6 +817,59 @@ async fn put_artifact(
     let failed = deploy.as_ref().is_some_and(|d| d.status != "succeeded");
     let status = if failed { StatusCode::BAD_GATEWAY } else { StatusCode::OK };
     (status, Json(PutArtifactResponse { artifact: meta, deploy })).into_response()
+}
+
+#[derive(Deserialize, Default)]
+struct ShipTokenRequest {
+    hours: Option<u64>,
+}
+
+#[derive(serde::Serialize, Deserialize, Debug, Clone)]
+pub struct ShipTokenResponse {
+    pub app: String,
+    pub token: String,
+    /// RFC 3339.
+    pub expires_at: String,
+    /// `https://<admin host>` when the server knows its domain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_url: Option<String>,
+}
+
+/// `POST /api/apps/:name/ship-token {hours?}`: mint a short-lived token that
+/// can only clone/push this app's repo and upload/deploy its artifacts.
+async fn mint_ship_token(
+    State(state): State<Arc<RwLock<AppState>>>,
+    Path(name): Path<String>,
+    body: Option<Json<ShipTokenRequest>>,
+) -> impl IntoResponse {
+    let (pool, config) = {
+        let s = state.read().await;
+        (s.db_pool.clone(), s.server_config.clone())
+    };
+    match db::app::get_by_name(&pool, &name).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return (StatusCode::NOT_FOUND, format!("App '{name}' not found")).into_response(),
+        Err(e) => return internal(e).into_response(),
+    }
+    let hours = body
+        .and_then(|Json(b)| b.hours)
+        .unwrap_or(crate::ship_token::DEFAULT_TTL_HOURS)
+        .clamp(1, crate::ship_token::MAX_TTL_HOURS);
+    let secret = match crate::storage::get_or_create_secret(&pool).await {
+        Ok(s) => s,
+        Err(e) => return internal(e).into_response(),
+    };
+    let expires = crate::ship_token::now_unix() + hours * 3600;
+    let expires_at = chrono::DateTime::from_timestamp(expires as i64, 0)
+        .map(|t| t.to_rfc3339())
+        .unwrap_or_default();
+    Json(ShipTokenResponse {
+        token: crate::ship_token::mint(&secret, &name, expires),
+        app: name,
+        expires_at,
+        server_url: config.domain.as_ref().map(|d| format!("https://{}.{}", config.admin_label(), d)),
+    })
+    .into_response()
 }
 
 /// `GET /api/apps/:name/artifacts`: artifacts stored on this server,

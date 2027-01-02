@@ -287,6 +287,39 @@ enum Commands {
         command: RepoCmd,
     },
 
+    /// Build the app here, push its source to litehouse, upload the build
+    /// and deploy it (reads litehouse.toml at the repo root). No GitHub,
+    /// no registry
+    Ship {
+        app_name: String,
+        /// Don't push HEAD to the app's litehouse repo first (it must
+        /// already be there)
+        #[arg(long)]
+        no_push: bool,
+        /// Upload only; don't deploy
+        #[arg(long)]
+        no_deploy: bool,
+        /// Use what's already in the [build] out folder
+        #[arg(long)]
+        skip_build: bool,
+        /// Ship even with uncommitted changes (the build won't match the
+        /// commit it's recorded under)
+        #[arg(long)]
+        allow_dirty: bool,
+    },
+
+    /// Mint a short-lived token that can only push and ship one app (for a
+    /// cloud session or CI: set it as LITEHOUSE_TOKEN there)
+    ShipToken {
+        app_name: String,
+        /// Hours until it expires (1-24, default 8)
+        #[arg(long)]
+        hours: Option<u64>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Manage backups (run on-demand, check status)
     Backup {
         #[command(subcommand)]
@@ -865,6 +898,37 @@ pub async fn run() -> Result<()> {
                     }
                     if report.summary.fail > 0 {
                         std::process::exit(1);
+                    }
+                    Ok(())
+                }
+                Commands::Ship {
+                    app_name,
+                    no_push,
+                    no_deploy,
+                    skip_build,
+                    allow_dirty,
+                } => {
+                    crate::commands::ship::ship(
+                        &config,
+                        crate::commands::ship::ShipOptions {
+                            app: app_name,
+                            no_push,
+                            no_deploy,
+                            skip_build,
+                            allow_dirty,
+                        },
+                    )
+                    .await
+                }
+                Commands::ShipToken { app_name, hours, json } => {
+                    let t = api_client.mint_ship_token(&app_name, hours).await?;
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&t)?);
+                    } else {
+                        let url = t.server_url.clone().unwrap_or_else(|| crate::commands::repo::server_root(&config));
+                        println!("Ship token for '{}' (expires {}):\n", t.app, t.expires_at);
+                        println!("export LITEHOUSE_URL={url}");
+                        println!("export LITEHOUSE_TOKEN={}", t.token);
                     }
                     Ok(())
                 }

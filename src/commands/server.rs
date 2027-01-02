@@ -266,6 +266,8 @@ pub async fn execute(config: ServerConfig) -> Result<()> {
         .merge(crate::mcp_http::router(state.clone()))
         // Git smart HTTP: one bare repo per app at /git/<app>.git.
         .merge(crate::git_host::router(state.clone()))
+        // The server's own lh binary + an install script (no GitHub needed).
+        .merge(crate::cli_download::router())
         .fallback_service(ui::create_ui_router(state.clone()));
 
     // Parse host and port for server

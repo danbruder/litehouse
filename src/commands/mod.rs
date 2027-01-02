@@ -11,6 +11,7 @@ pub mod logs;
 pub mod os_updates;
 pub mod repo;
 pub mod server;
+pub mod ship;
 pub mod start;
 pub mod status;
 pub mod stop;
