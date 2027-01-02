@@ -335,6 +335,20 @@ impl ApiClient {
         Ok(())
     }
 
+    /// Mint a short-lived ship token for one app (admin token needed).
+    pub async fn mint_ship_token(&self, app_name: &str, hours: Option<u64>) -> Result<crate::api::ShipTokenResponse> {
+        let url = format!("{}/apps/{}/ship-token", self.config.base_url, app_name);
+        let payload = serde_json::json!({ "hours": hours });
+        self.execute_request(|client, auth_header| {
+            let mut req = client.post(&url).json(&payload);
+            if let Some(header) = auth_header {
+                req = req.header("Authorization", header);
+            }
+            req
+        })
+        .await
+    }
+
     /// Add a custom top-level domain to an app's Caddy route.
     pub async fn add_domain(&self, app_name: &str, domain: &str) -> Result<()> {
         let url = format!("{}/apps/{}/domains", self.config.base_url, app_name);

@@ -38,6 +38,15 @@ fn helper_command() -> Result<String> {
     Ok(format!("!'{exe}' repo credential"))
 }
 
+/// `credential.<server>.helper=<lh>` for `git -c`.
+pub fn helper_config(config: &ClientConfig) -> Result<String> {
+    Ok(format!(
+        "credential.{}.helper={}",
+        server_root(config),
+        helper_command()?
+    ))
+}
+
 /// The credentials to answer git with, if the request is for our server.
 pub fn credential_answer(config: &ClientConfig, request: &str) -> Option<String> {
     let token = config.api_token.as_deref().filter(|t| !t.is_empty())?;
