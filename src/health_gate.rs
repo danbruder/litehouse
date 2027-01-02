@@ -96,10 +96,14 @@ pub fn failed(facts: &ContainerFacts) -> Option<String> {
 }
 
 async fn inspect(docker: &Docker, container: &str) -> Result<ContainerFacts, String> {
-    let info = docker
-        .inspect_container(container, None)
-        .await
-        .map_err(|e| format!("couldn't inspect the container: {e}"))?;
+    // Bounded, so a stuck Docker daemon can't hold the app's deploy lock.
+    let info = tokio::time::timeout(
+        Duration::from_secs(10),
+        docker.inspect_container(container, None),
+    )
+    .await
+    .map_err(|_| "Docker didn't answer an inspect in 10s".to_string())?
+    .map_err(|e| format!("couldn't inspect the container: {e}"))?;
     let state = info.state.unwrap_or_default();
     let ip = info
         .network_settings

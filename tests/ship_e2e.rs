@@ -212,15 +212,16 @@ async fn ship_from_a_session_without_github() {
     std::fs::write(repo.join("two.txt"), "two").unwrap();
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-q", "-m", "two"]);
+    // tokio's Command, not std's: the server runs on this test's one
+    // runtime thread, so a blocking push would wait on it forever.
     let push = |refspec: &str| {
-        std::process::Command::new("git")
-            .args(["push", "-q", &push_url, refspec])
+        let mut cmd = tokio::process::Command::new("git");
+        cmd.args(["push", "-q", &push_url, refspec])
             .current_dir(&repo)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .output()
-            .unwrap()
+            .env("GIT_TERMINAL_PROMPT", "0");
+        async move { cmd.output().await.unwrap() }
     };
-    let out = push("HEAD:refs/heads/main");
+    let out = push("HEAD:refs/heads/main").await;
     assert!(
         !out.status.success(),
         "a direct push to main must be refused"
@@ -231,7 +232,7 @@ async fn ship_from_a_session_without_github() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        push("HEAD:refs/heads/work").status.success(),
+        push("HEAD:refs/heads/work").await.status.success(),
         "branches are fine"
     );
 
