@@ -83,13 +83,14 @@ repo attached) begins like this:
 
 1. `ship_access {app_name}`, run its `setup` lines, then `lh repo clone
    <app>` and `cd <app>`. Read the app's `CLAUDE.md`.
-2. Work on a branch if you like; `git push origin <branch>` saves it.
-3. To deploy, commit, check out `main` at that commit, and run
-   `lh ship <app>` (it pushes `main` itself). Ship only from `main`, so
-   the litehouse `main` is always what's running.
+2. Work on a branch; `git push origin <branch>` saves it. Don't push
+   `main` yourself.
+3. To deploy, check out `main` at your commit and run `lh ship <app>`.
+   It pushes `main` itself, so the litehouse `main` only moves through a
+   ship and is always what's running.
 
-There are no pull requests or CI on litehouse: run the tests yourself
-before `lh ship`. The token expires after 8 hours; call `ship_access`
+There are no pull requests or CI on litehouse, so run the app's tests in
+your session before `lh ship`. The token expires after 8 hours; call `ship_access`
 again for a new one. If git prints `expected 'acknowledgments', received
 'packfile'` on push, it's harmless (`git -c push.negotiate=false push`
 avoids it).
