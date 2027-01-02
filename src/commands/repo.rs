@@ -166,15 +166,7 @@ pub fn clone(config: &ClientConfig, app_name: &str, dir: Option<&str>) -> Result
     // `-c` applies to the clone itself; `--config` writes it into the new
     // repo so later fetches and pushes authenticate too.
     git(&[
-        "-c",
-        &helper,
-        "clone",
-        "--origin",
-        "origin",
-        "--config",
-        &helper,
-        &url,
-        dir,
+        "-c", &helper, "clone", "--origin", "origin", "--config", &helper, &url, dir,
     ])
 }
 

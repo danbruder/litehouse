@@ -50,6 +50,9 @@ pub fn image_matches_repo(image: &str, repo: Option<&str>) -> bool {
 /// Pull `image`, recreate the app container, sync Caddy, and record the
 /// deploy. The old container keeps running until the new image has been
 /// pulled successfully — a failed pull leaves the previous deploy untouched.
+/// A new container that doesn't pass the health gate
+/// (`crate::health_gate`) is replaced by the previous image again and the
+/// deploy fails, saying so.
 ///
 /// Always returns `Ok(Deploy)`; inspect `Deploy.status` ("succeeded" or
 /// "failed") to determine the outcome. Only a genuine inability to look up
@@ -131,9 +134,60 @@ async fn do_deploy(
         .context("failed to remove existing container")?;
 
     db::deploy::append_log(pool, deploy_id, "Starting new container").await?;
-    start_container(pool, docker_conn, app, image)
+    let started = start_container(pool, docker_conn, app, image)
         .await
-        .context("failed to start new container")?;
+        .context("failed to start new container");
+
+    // The health gate: the new version must be serving before the deploy
+    // counts. If it isn't, put the previous image back (see health_gate).
+    let verdict = match started {
+        Ok(()) => {
+            let env = db::env_var::get_by_app(pool, &app.id).await?;
+            let plan = crate::health_gate::plan(&env, app.health_check_path.as_deref());
+            if plan.probe != crate::health_gate::Probe::Off {
+                db::deploy::append_log(
+                    pool,
+                    deploy_id,
+                    &format!(
+                        "Waiting up to {}s for the new container to be healthy",
+                        plan.timeout.as_secs()
+                    ),
+                )
+                .await?;
+            }
+            crate::health_gate::wait_healthy(docker_conn, &app.name, &exposed_port, &plan).await
+        }
+        Err(e) => Err(format!("{e:#}")),
+    };
+    if let Err(reason) = verdict {
+        let tail = recent_logs(&app.name).await;
+        if !tail.is_empty() {
+            db::deploy::append_log(pool, deploy_id, &format!("Last lines of its log:\n{tail}"))
+                .await?;
+        }
+        let previous = app.image.as_deref().filter(|prev| *prev != image);
+        let Some(previous) = previous else {
+            anyhow::bail!(
+                "the new version isn't healthy: {reason}. No earlier version to roll back to"
+            );
+        };
+        db::deploy::append_log(
+            pool,
+            deploy_id,
+            &format!("Unhealthy ({reason}); rolling back to {previous}"),
+        )
+        .await?;
+        match roll_back(pool, docker_conn, app, previous).await {
+            Ok(()) => {
+                db::deploy::append_log(pool, deploy_id, &format!("Rolled back to {previous}"))
+                    .await?;
+                anyhow::bail!("the new version isn't healthy: {reason}. Rolled back to {previous}")
+            }
+            Err(e) => anyhow::bail!(
+                "the new version isn't healthy: {reason}. Rolling back to {previous} also failed: {e:#}"
+            ),
+        }
+    }
 
     db::app::set_deployed(pool, &app.id, image, &exposed_port).await?;
 
@@ -149,6 +203,51 @@ async fn do_deploy(
     }
 
     Ok(())
+}
+
+/// Put `previous` back after a failed health gate: replace the unhealthy
+/// container, restore the app record, resync Caddy. Database migrations
+/// the new version already ran are not undone.
+async fn roll_back(
+    pool: &Pool<Sqlite>,
+    docker_conn: &Docker,
+    app: &App,
+    previous: &str,
+) -> Result<()> {
+    docker::stop_and_remove_container(docker_conn, &app.name)
+        .await
+        .context("failed to remove the unhealthy container")?;
+    let ghcr_token = db::system_config::get_ghcr_token(pool).await?;
+    crate::artifacts::ensure_image(pool, docker_conn, previous, ghcr_token.as_deref()).await?;
+    start_container(pool, docker_conn, app, previous)
+        .await
+        .context("failed to start the previous image")?;
+    let port = match app.exposed_port.clone() {
+        Some(p) => p,
+        None => docker::get_exposed_port(previous).await?,
+    };
+    db::app::set_deployed(pool, &app.id, previous, &port).await?;
+    if let Err(e) = caddy::sync_configuration(docker_conn, pool).await {
+        tracing::warn!("Caddy sync after rollback of '{}' failed: {e:#}", app.name);
+    }
+    Ok(())
+}
+
+/// The last lines the app's container wrote, for a failed deploy's log.
+async fn recent_logs(app_name: &str) -> String {
+    use futures_util::StreamExt;
+    let Ok(stream) = docker::logs_stream(app_name, 20, false).await else {
+        return String::new();
+    };
+    let lines: Vec<String> = stream.filter_map(|r| async move { r.ok() }).collect().await;
+    let text = lines.concat();
+    let text = text.trim_end();
+    // Keep the log bounded: the tail is what matters.
+    let start = text.len().saturating_sub(4000);
+    let start = (start..text.len())
+        .find(|i| text.is_char_boundary(*i))
+        .unwrap_or(0);
+    text[start..].to_string()
 }
 
 #[cfg(test)]
@@ -326,6 +425,75 @@ mod integration_tests {
         assert_eq!(deploys[0].git_sha.as_deref(), Some("def456"));
 
         // Cleanup.
+        let _ = std::process::Command::new("docker")
+            .args(["rm", "-f", &container_name])
+            .output();
+        let _ = std::process::Command::new("docker")
+            .args(["volume", "rm", "-f", &format!("litehouse-db-{}", app.id)])
+            .output();
+    }
+
+    /// A new version that exits right away fails the health gate, and the
+    /// deploy engine puts the previous image back.
+    #[tokio::test]
+    async fn test_unhealthy_deploy_rolls_back() {
+        let pool = get_test_pool().await;
+        let docker_conn = docker::connect().await.expect("connect to docker");
+        let app_name = "deploy-it-test-rollback";
+        let container_name = format!("{app_name}-container");
+        let _ = std::process::Command::new("docker")
+            .args(["rm", "-f", &container_name])
+            .output();
+
+        let app = crate::models::App::new(app_name).unwrap();
+        db::app::save(&pool, &app).await.unwrap();
+        crate::volume::create_app_volume(&docker_conn, &app.id)
+            .await
+            .expect("create app volume");
+        db::env_var::save(
+            &pool,
+            &crate::models::EnvVar::new(&app.id, crate::health_gate::HEALTH_TIMEOUT_ENV_VAR, "20"),
+        )
+        .await
+        .unwrap();
+
+        let good = deploy_app(&pool, &docker_conn, app_name, "nginx:alpine", Some("good"))
+            .await
+            .unwrap();
+        assert_eq!(good.status, "succeeded", "{:?}\n{}", good.error, good.log);
+
+        // alpine's default command is a shell that exits at once.
+        let bad = deploy_app(&pool, &docker_conn, app_name, "alpine:3.24", Some("bad"))
+            .await
+            .unwrap();
+        assert_eq!(bad.status, "failed", "{}", bad.log);
+        let error = bad.error.unwrap_or_default();
+        assert!(
+            error.contains("Rolled back to nginx:alpine"),
+            "{error}\n{}",
+            bad.log
+        );
+
+        let updated = db::app::get_by_name(&pool, app_name)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.image.as_deref(), Some("nginx:alpine"));
+        assert_eq!(updated.exposed_port.as_deref(), Some("80"));
+        let image = std::process::Command::new("docker")
+            .args([
+                "inspect",
+                "-f",
+                "{{.Config.Image}} {{.State.Status}}",
+                &container_name,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&image.stdout).trim(),
+            "nginx:alpine running"
+        );
+
         let _ = std::process::Command::new("docker")
             .args(["rm", "-f", &container_name])
             .output();

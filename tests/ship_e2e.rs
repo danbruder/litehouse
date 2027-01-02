@@ -96,7 +96,7 @@ async fn ship_from_a_session_without_github() {
     std::fs::write(
         repo.join("litehouse.toml"),
         format!(
-            "[build]\ncommand = \"sh scripts/build.sh\"\n\n[run]\ncommand = [\"/app/server\"]\nport = 8080\nbase = \"{}\"\n",
+            "[check]\ncommand = \"test -z \\\"$FAIL_CHECKS\\\"\"\n\n[build]\ncommand = \"sh scripts/build.sh\"\n\n[run]\ncommand = [\"/app/server\"]\nport = 8080\nbase = \"{}\"\n",
             litehouse::volume::UTILITY_IMAGE
         ),
     )
@@ -138,6 +138,20 @@ async fn ship_from_a_session_without_github() {
     // Another app's ship token can't push or ship this app.
     let out = run(&mut lh(&["ship", app_name], &other_token)).await;
     assert!(!out.status.success(), "other app's token must be refused");
+
+    // Failing checks stop the ship before anything is pushed or deployed.
+    let out = run(lh(&["ship", app_name], &token).env("FAIL_CHECKS", "1")).await;
+    assert!(!out.status.success(), "failing checks must stop the ship");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("checks failed"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let untouched = litehouse::db::app::get_by_name(&pool, app_name)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(untouched.image, None, "nothing may deploy when checks fail");
 
     // The real thing.
     let out = run(&mut lh(&["ship", app_name], &token)).await;
@@ -184,6 +198,56 @@ async fn ship_from_a_session_without_github() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(clone_dir.join("litehouse.toml").exists());
+
+    // main moved to the shipped commit, and a plain push can't move it.
+    let bare = litehouse::git_host::repo_path(app_name).unwrap();
+    assert_eq!(
+        litehouse::git_host::main_commit(&bare).await.as_deref(),
+        Some(sha.as_str())
+    );
+    let push_url = format!(
+        "{}/git/{app_name}.git",
+        base.replace("http://", &format!("http://lh:{token}@"))
+    );
+    std::fs::write(repo.join("two.txt"), "two").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "two"]);
+    let push = |refspec: &str| {
+        std::process::Command::new("git")
+            .args(["push", "-q", &push_url, refspec])
+            .current_dir(&repo)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .output()
+            .unwrap()
+    };
+    let out = push("HEAD:refs/heads/main");
+    assert!(
+        !out.status.success(),
+        "a direct push to main must be refused"
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("only moves through"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        push("HEAD:refs/heads/work").status.success(),
+        "branches are fine"
+    );
+
+    // A commit that doesn't contain main is refused before it builds.
+    git(&repo, &["checkout", "-q", "--orphan", "stray"]);
+    git(&repo, &["commit", "-q", "-m", "stray"]);
+    let out = run(&mut lh(&["ship", app_name], &token)).await;
+    assert!(
+        !out.status.success(),
+        "a ship that drops main must be refused"
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("doesn't contain it"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let _ = std::process::Command::new("docker")
         .args(["rm", "-f", &container])

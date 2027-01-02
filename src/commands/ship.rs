@@ -5,6 +5,9 @@
 //! Reads `litehouse.toml` at the repo root:
 //!
 //! ```toml
+//! [check]
+//! command = "cargo test"                  # optional; must pass before anything ships
+//!
 //! [build]
 //! command = "scripts/litehouse-build.sh"  # run with sh -c, at the repo root
 //! out = "dist"                            # packed as app/ (default "dist")
@@ -14,6 +17,12 @@
 //! port = 4000
 //! # base = "gcr.io/distroless/cc-debian12" (the default)
 //! ```
+//!
+//! Order: refuse a dirty tree, refuse a commit that doesn't contain the
+//! server's main (it would drop work), run `[check]`, push the commit to
+//! `refs/litehouse/ships/<sha>` (and the current branch, unless it's
+//! main), build, upload and deploy. The server fast-forwards main once the
+//! deploy is healthy; a plain `git push` to main is refused.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -50,6 +59,21 @@ pub fn parse_config(text: &str) -> Result<(BuildConfig, RunConfig)> {
     let run = crate::artifacts::parse_litehouse_toml(text)?;
     let ship: ShipToml = toml::from_str(text).context("litehouse.toml is not valid")?;
     Ok((ship.build, run))
+}
+
+/// `[check] command`, if set and not blank.
+pub fn check_command(text: &str) -> Option<String> {
+    crate::artifacts::check_command(text)
+}
+
+/// The refspecs `lh ship` pushes: always the ship ref, plus the current
+/// branch when it isn't the default one (main moves only on the server).
+pub fn push_refspecs(sha: &str, branch: Option<&str>) -> Vec<String> {
+    let mut specs = vec![format!("+HEAD:{}{sha}", crate::git_host::SHIP_REF_PREFIX)];
+    if let Some(b) = branch.filter(|b| !matches!(*b, "main" | "master")) {
+        specs.push(format!("HEAD:refs/heads/{b}"));
+    }
+    specs
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> Result<String> {
@@ -171,24 +195,73 @@ pub async fn ship(config: &ClientConfig, opts: ShipOptions) -> Result<()> {
         .context("no litehouse.toml at the repo root (see `lh agent-guide`)")?;
     let (build, run) = parse_config(&toml_text)?;
 
-    // 1. Source first: the server only accepts builds of commits it has.
+    let short = &sha[..12.min(sha.len())];
+    let url = super::repo::repo_url(config, &opts.app);
+    let helper = super::repo::helper_config(config)?;
+
+    // 1. main only moves forward: refuse now, before the checks and the
+    // build, if this commit doesn't contain the server's main. (The server
+    // checks again; this just saves the wait.)
+    if !opts.no_push && !opts.no_deploy {
+        let out = Command::new("git")
+            .args(["-c", &helper, "ls-remote", "--symref", &url, "HEAD"])
+            .current_dir(&root)
+            .env("LITEHOUSE_TOKEN", &token)
+            .output()
+            .context("failed to run git ls-remote")?;
+        if out.status.success()
+            && let Some(main) = remote_head(&String::from_utf8_lossy(&out.stdout))
+        {
+            let contains = main == sha
+                || Command::new("git")
+                    .args(["merge-base", "--is-ancestor", &main, "HEAD"])
+                    .current_dir(&root)
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if !contains {
+                bail!(
+                    "litehouse's main is at {} and HEAD doesn't contain it, so shipping would drop work. \
+                         Run `git fetch origin && git merge origin/main` (or rebase), then ship again",
+                    &main[..12.min(main.len())]
+                );
+            }
+        }
+    }
+
+    // 2. Checks. Nothing is pushed or built if they fail.
+    let checked = match check_command(&toml_text) {
+        Some(command) => {
+            println!("Checking: {command}");
+            let started = std::time::Instant::now();
+            let status = Command::new("sh")
+                .args(["-c", &command])
+                .current_dir(&root)
+                .env("LITEHOUSE_SHA", &sha)
+                .status()
+                .context("failed to run the check command")?;
+            if !status.success() {
+                bail!("checks failed ({status}): nothing was shipped. Fix them and ship again");
+            }
+            println!("Checks passed in {:.0}s", started.elapsed().as_secs_f64());
+            true
+        }
+        None => {
+            eprintln!(
+                "warning: litehouse.toml has no [check] command, so no tests run before shipping. \
+                 Add one, e.g. [check] command = \"cargo test\" (see `lh agent-guide`)."
+            );
+            false
+        }
+    };
+
+    // 3. Source: the server only accepts builds of commits it has.
     if !opts.no_push {
-        let branch = git_out(&root, &["symbolic-ref", "--short", "-q", "HEAD"])
-            .unwrap_or_else(|_| "main".into());
-        let url = super::repo::repo_url(config, &opts.app);
-        println!(
-            "Pushing {} to {url} ({branch}) ...",
-            &sha[..12.min(sha.len())]
-        );
+        let branch = git_out(&root, &["symbolic-ref", "--short", "-q", "HEAD"]).ok();
+        println!("Pushing {short} to {url} ...");
         let status = Command::new("git")
-            .args([
-                "-c",
-                &super::repo::helper_config(config)?,
-                "push",
-                "--quiet",
-                &url,
-            ])
-            .arg(format!("HEAD:refs/heads/{branch}"))
+            .args(["-c", &helper, "push", "--quiet", &url])
+            .args(push_refspecs(&sha, branch.as_deref()))
             .current_dir(&root)
             .env("LITEHOUSE_TOKEN", &token)
             .status()
@@ -198,7 +271,7 @@ pub async fn ship(config: &ClientConfig, opts: ShipOptions) -> Result<()> {
         }
     }
 
-    // 2. Build.
+    // 4. Build.
     let out = root.join(build.out.as_deref().unwrap_or("dist"));
     if !opts.skip_build {
         let command = build.command.as_deref().ok_or_else(|| {
@@ -244,7 +317,7 @@ pub async fn ship(config: &ClientConfig, opts: ShipOptions) -> Result<()> {
     }
     drop(head);
 
-    // 3. Pack and upload (and deploy).
+    // 5. Pack and upload (and deploy).
     let tmp = tempfile::tempdir()?;
     let tarball = tmp.path().join("artifact.tar.gz");
     pack(&out, &tarball)?;
@@ -269,6 +342,10 @@ pub async fn ship(config: &ClientConfig, opts: ShipOptions) -> Result<()> {
         .put(&url)
         .bearer_auth(&token)
         .header("x-artifact-sha256", &sum)
+        .header(
+            crate::api::CHECKS_HEADER,
+            if checked { "passed" } else { "none" },
+        )
         .header(reqwest::header::CONTENT_TYPE, "application/gzip")
         .body(bytes)
         .send()
@@ -283,6 +360,12 @@ pub async fn ship(config: &ClientConfig, opts: ShipOptions) -> Result<()> {
         );
     }
     let parsed: Option<UploadResponse> = serde_json::from_str(&text).ok();
+    if parsed
+        .as_ref()
+        .is_some_and(|p| p.deploy.as_ref().is_some_and(|d| d.status == "succeeded"))
+    {
+        println!("main on litehouse is now {short}. Run `git fetch origin` to see it.");
+    }
     match parsed.and_then(|p| p.deploy) {
         Some(d) if d.status == "succeeded" => {
             println!(
@@ -319,9 +402,44 @@ pub async fn ship(config: &ClientConfig, opts: ShipOptions) -> Result<()> {
     }
 }
 
+/// The commit HEAD points at in `git ls-remote --symref <url> HEAD`
+/// output, if the remote has one.
+pub fn remote_head(ls_remote: &str) -> Option<String> {
+    ls_remote.lines().find_map(|line| {
+        let (oid, name) = line.split_once('\t')?;
+        (name == "HEAD" && crate::artifacts::valid_sha(oid)).then(|| oid.to_string())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_and_push_plan() {
+        assert_eq!(
+            check_command(
+                "[check]\ncommand = \"cargo test\"\n[run]\ncommand = [\"/app/x\"]\nport = 1\n"
+            ),
+            Some("cargo test".into())
+        );
+        assert_eq!(check_command("[check]\ncommand = \"  \"\n"), None);
+        assert_eq!(check_command("[run]\nport = 1\n"), None);
+        let sha = "a".repeat(40);
+        assert_eq!(
+            push_refspecs(&sha, Some("main")),
+            vec![format!("+HEAD:refs/litehouse/ships/{sha}")]
+        );
+        assert_eq!(push_refspecs(&sha, None).len(), 1);
+        assert_eq!(
+            push_refspecs(&sha, Some("fix-login"))[1],
+            "HEAD:refs/heads/fix-login"
+        );
+        let out = format!("ref: refs/heads/main\tHEAD\n{sha}\tHEAD\n");
+        assert_eq!(remote_head(&out), Some(sha));
+        assert_eq!(remote_head("ref: refs/heads/main\tHEAD\n"), None);
+        assert_eq!(remote_head(""), None);
+    }
 
     #[test]
     fn config_sections() {

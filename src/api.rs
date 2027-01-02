@@ -749,11 +749,18 @@ struct PutArtifactResponse {
     deploy: Option<DeployResponse>,
 }
 
+/// Header `lh ship` sends with a deploying upload: `passed` when it ran the
+/// commit's `[check] command` and it succeeded, `none` when there is none.
+pub const CHECKS_HEADER: &str = "x-litehouse-checks";
+
 /// `PUT /api/apps/:name/artifacts/:sha[?deploy=true]`: store a prebuilt
 /// `.tar.gz` for a commit that's in the app's litehouse repo, optionally
 /// deploy it, then copy it to S3 in the background. Auth: the admin token
 /// or the app's deploy token, as a bearer. An optional `X-Artifact-Sha256`
-/// header is checked against the upload.
+/// header is checked against the upload. Deploying needs [`CHECKS_HEADER`]
+/// when the commit has a `[check] command`, is refused (409) when the
+/// commit doesn't contain the repo's main, and moves main to the commit
+/// once the deploy succeeds.
 async fn put_artifact(
     State(state): State<Arc<RwLock<AppState>>>,
     Path((name, sha)): Path<(String, String)>,
@@ -815,6 +822,29 @@ async fn put_artifact(
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
+    // A commit whose litehouse.toml has a [check] command deploys only
+    // when `lh ship` ran the checks and says they passed. This stops an old
+    // lh or a hand-rolled upload from skipping them, not a determined one:
+    // the checks run where the code was written. See docs/agents.md.
+    let checks_passed = headers
+        .get(CHECKS_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v == "passed");
+    if query.deploy && !checks_passed {
+        match crate::artifacts::check_command_at(&app.name, &sha).await {
+            Ok(Some(command)) => {
+                return bad_request(format!(
+                    "this commit's litehouse.toml has a [check] command ({command}), \
+                     but the upload doesn't say it passed. Ship it with `lh ship {}` \
+                     (update lh if it's older than the [check] support), which runs the checks first",
+                    app.name
+                ));
+            }
+            Ok(None) => {}
+            Err(e) => return bad_request(format!("{e:#}")),
+        }
+    }
+
     let meta = match crate::artifacts::store(&app.name, &sha, body, expected.as_deref()).await {
         Ok(meta) => meta,
         Err(e) => return bad_request(format!("{e:#}")),
@@ -836,12 +866,31 @@ async fn put_artifact(
             );
             tokio::spawn(async move {
                 let _guard = crate::commands::server::lock_app(&locks, &app_name).await;
+                // main only moves forward, so a ship must contain it. Checked
+                // under the app lock, so two ships can't both pass it.
+                let repo = crate::git_host::repo_path(&app_name)?;
+                if let Some(problem) = crate::git_host::fast_forward_problem(&repo, &sha).await {
+                    return Ok(Err(problem));
+                }
                 let image = crate::artifacts::image_tag(&app_name, &sha);
-                let result =
-                    crate::deploy::deploy_app(&pool, &docker, &app_name, &image, Some(&sha)).await;
+                let deploy =
+                    crate::deploy::deploy_app(&pool, &docker, &app_name, &image, Some(&sha))
+                        .await?;
+                if deploy.status == "succeeded" {
+                    match crate::git_host::advance_main(&repo, &sha).await {
+                        Ok(()) => {
+                            crate::backup::schedule_repo_backup(pool.clone(), app_name.clone())
+                        }
+                        Err(e) => {
+                            let msg = format!("Deployed, but main was not moved: {e:#}");
+                            tracing::warn!("{app_name}: {msg}");
+                            let _ = db::deploy::append_log(&pool, &deploy.id, &msg).await;
+                        }
+                    }
+                }
                 // After the deploy, so the new one is the protected one.
                 spawn_artifact_upkeep(pool, docker, app_name, sha);
-                result
+                Ok::<_, anyhow::Error>(Ok(deploy))
             })
         };
         let result = match task.await {
@@ -849,7 +898,14 @@ async fn put_artifact(
             Err(e) => Err(anyhow::anyhow!("deploy task failed: {e}")),
         };
         match result {
-            Ok(d) => {
+            Ok(Err(conflict)) => {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(serde_json::json!({ "error": conflict })),
+                )
+                    .into_response();
+            }
+            Ok(Ok(d)) => {
                 deploy = Some(DeployResponse {
                     status: d.status,
                     deploy_id: d.id,

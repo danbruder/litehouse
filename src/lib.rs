@@ -16,6 +16,7 @@ pub mod deploy_wait;
 pub mod docker;
 pub mod git_host;
 pub mod github;
+pub mod health_gate;
 pub mod install;
 pub mod mcp;
 pub mod mcp_http;
