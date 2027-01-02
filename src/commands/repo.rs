@@ -109,24 +109,46 @@ fn require_token(config: &ClientConfig) -> Result<()> {
     Ok(())
 }
 
-/// `lh repo remote <app>`: add (or repoint) a git remote in the current repo
-/// and make `lh` its credential helper in this repo's config.
+/// `lh repo remote <app>`: point a git remote of the current repo (default
+/// `origin`) at the app's litehouse repo and make `lh` its credential helper
+/// in this repo's config. Repointing an existing remote also drops its extra
+/// push URLs (a GitHub + litehouse "push to both" setup) and fetches, so
+/// `origin/main` and upstream tracking follow litehouse from then on.
 pub fn add_remote(config: &ClientConfig, app_name: &str, remote: &str) -> Result<()> {
     require_token(config)?;
     let url = repo_url(config, app_name);
-    let exists = Command::new("git")
+    let previous = Command::new("git")
         .args(["remote", "get-url", remote])
         .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    if exists {
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    if previous.is_some() {
         git(&["remote", "set-url", remote, &url])?;
+        // `set-url` leaves `pushurl` entries alone, and git pushes only to
+        // those when any exist. Exit code 5 means there were none.
+        let _ = Command::new("git")
+            .args(["config", "--local", "--unset-all"])
+            .arg(format!("remote.{remote}.pushurl"))
+            .status();
     } else {
         git(&["remote", "add", remote, &url])?;
     }
     let key = format!("credential.{}.helper", server_root(config));
     git(&["config", "--local", &key, &helper_command()?])?;
-    println!("Remote '{remote}' -> {url}");
+    match previous.as_deref() {
+        Some(old) if old != url => println!("Remote '{remote}' -> {url} (was {old})"),
+        _ => println!("Remote '{remote}' -> {url}"),
+    }
+    // An empty repo has nothing to fetch yet; that's not an error.
+    if Command::new("git")
+        .args(["fetch", "--quiet", remote])
+        .status()
+        .map(|s| !s.success())
+        .unwrap_or(true)
+    {
+        eprintln!("warning: git fetch {remote} failed; the remote is set anyway");
+    }
     println!("Push with: git push {remote} HEAD:main");
     Ok(())
 }
@@ -148,7 +170,7 @@ pub fn clone(config: &ClientConfig, app_name: &str, dir: Option<&str>) -> Result
         &helper,
         "clone",
         "--origin",
-        "litehouse",
+        "origin",
         "--config",
         &helper,
         &url,

@@ -489,18 +489,19 @@ enum HealthCheckCmd {
 enum RepoCmd {
     /// Print the app's clone URL
     Url { app_name: String },
-    /// Clone the app's repo (remote name `litehouse`)
+    /// Clone the app's repo (as remote `origin`)
     Clone {
         app_name: String,
         /// Directory to clone into (default: the app name)
         dir: Option<String>,
     },
-    /// Add the app's repo as a remote of the git repo in the current
-    /// directory, with `lh` as its credential helper
+    /// Point a remote of the git repo in the current directory (default
+    /// `origin`, e.g. a GitHub checkout) at the app's repo, with `lh` as
+    /// its credential helper
     Remote {
         app_name: String,
         /// Remote name
-        #[arg(long, default_value = "litehouse")]
+        #[arg(long, default_value = "origin")]
         name: String,
     },
     /// Copy every branch and tag of an existing repo (e.g. the app's GitHub
