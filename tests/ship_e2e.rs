@@ -96,7 +96,7 @@ async fn ship_from_a_session_without_github() {
     std::fs::write(
         repo.join("litehouse.toml"),
         format!(
-            "[check]\ncommand = \"test -z \\\"$FAIL_CHECKS\\\"\"\n\n[build]\ncommand = \"sh scripts/build.sh\"\n\n[run]\ncommand = [\"/app/server\"]\nport = 8080\nbase = \"{}\"\n",
+            "[check]\ncommand = \"test -z \\\"$FAIL_CHECKS\\\"\"\n\n[build]\ncommand = \"sh scripts/build.sh\"\n\n[run]\ncommand = [\"/app/server\"]\nport = 8080\nudp_ports = [17882]\nbase = \"{}\"\n",
             litehouse::volume::UTILITY_IMAGE
         ),
     )
@@ -184,6 +184,16 @@ async fn ship_from_a_session_without_github() {
     }
     assert_eq!(served, format!("built {sha}"));
 
+    // The UDP port is open on the host, and the app's TCP port isn't.
+    let host_ports = || {
+        let out = std::process::Command::new("docker")
+            .args(["port", &container])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    assert_eq!(host_ports(), "17882/udp -> 0.0.0.0:17882");
+
     // The pushed source can be cloned back with the same token.
     let clone_dir = work.path().join("clone");
     let out = run(lh(
@@ -235,6 +245,35 @@ async fn ship_from_a_session_without_github() {
         push("HEAD:refs/heads/work").await.status.success(),
         "branches are fine"
     );
+
+    // A version that doesn't start is rolled back. Both versions want the
+    // same UDP port, so this also checks it's handed over and back.
+    litehouse::db::env_var::save(
+        &pool,
+        &litehouse::models::EnvVar::new(
+            &app.id,
+            litehouse::health_gate::HEALTH_TIMEOUT_ENV_VAR,
+            "10",
+        ),
+    )
+    .await
+    .unwrap();
+    std::fs::write(
+        repo.join("scripts/build.sh"),
+        "set -e\nmkdir -p dist\nprintf '#!/bin/sh\\nexit 1\\n' > dist/server\nchmod +x dist/server\n",
+    )
+    .unwrap();
+    git(&repo, &["commit", "-q", "-am", "broken"]);
+    let out = run(&mut lh(&["ship", app_name], &token)).await;
+    assert!(!out.status.success(), "a broken version must fail to ship");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Rolled back to"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(host_ports(), "17882/udp -> 0.0.0.0:17882");
+    let bare_main = litehouse::git_host::main_commit(&bare).await;
+    assert_eq!(bare_main.as_deref(), Some(sha.as_str()));
 
     // A commit that doesn't contain main is refused before it builds.
     git(&repo, &["checkout", "-q", "--orphan", "stray"]);

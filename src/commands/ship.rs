@@ -16,6 +16,7 @@
 //! command = ["/app/gex", "serve"]         # program under /app/
 //! port = 4000
 //! # base = "gcr.io/distroless/cc-debian12" (the default)
+//! # udp_ports = [7882]                    # published on the host as is
 //! ```
 //!
 //! Order: refuse a dirty tree, refuse a commit that doesn't contain the

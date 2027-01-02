@@ -66,9 +66,24 @@ pub struct RunConfig {
     /// under `/data` stay writable and rolling back to that image works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,
+    /// UDP ports published 1:1 on the host, for protocols that can't go
+    /// through Caddy (WebRTC media): what a Dockerfile's `EXPOSE <port>/udp`
+    /// does. Raw TCP ports stay an operator's choice, in the app's
+    /// [`docker::PUBLISH_TCP_ENV_VAR`] env var.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub udp_ports: Vec<u16>,
 }
 
 impl RunConfig {
+    /// The ports the image exposes, as Docker writes them (`8080/tcp`).
+    /// [`docker::run`] publishes the UDP ones on the host.
+    fn exposed_ports(&self) -> HashMap<String, HashMap<(), ()>> {
+        std::iter::once(format!("{}/tcp", self.port))
+            .chain(self.udp_ports.iter().map(|p| format!("{p}/udp")))
+            .map(|key| (key, HashMap::new()))
+            .collect()
+    }
+
     pub fn base_image(&self) -> &str {
         self.base.as_deref().unwrap_or(DEFAULT_BASE_IMAGE)
     }
@@ -95,6 +110,9 @@ pub fn parse_litehouse_toml(text: &str) -> Result<RunConfig> {
     }
     if run.port == 0 {
         bail!("litehouse.toml: run.port must be 1-65535");
+    }
+    if run.udp_ports.contains(&0) {
+        bail!("litehouse.toml: run.udp_ports must be 1-65535");
     }
     if let Some(base) = &run.base
         && (base.is_empty() || base.starts_with('-') || base.chars().any(char::is_whitespace))
@@ -560,7 +578,6 @@ pub async fn materialize(
     };
     remove().await;
 
-    let port_key = format!("{}/tcp", meta.run.port);
     let labels = HashMap::from([
         ("litehouse.app".to_string(), app.to_string()),
         ("litehouse.sha".to_string(), sha.to_string()),
@@ -570,7 +587,7 @@ pub async fn materialize(
         entrypoint: Some(meta.run.command.clone()),
         working_dir: Some("/app".to_string()),
         user: meta.run.user.clone(),
-        exposed_ports: Some(HashMap::from([(port_key, HashMap::new())])),
+        exposed_ports: Some(meta.run.exposed_ports()),
         labels: Some(labels),
         ..Default::default()
     };
@@ -646,7 +663,18 @@ mod tests {
         .unwrap();
         assert_eq!(with_user.user.as_deref(), Some("10001:10001"));
 
+        assert_eq!(run.exposed_ports().len(), 1);
+        let with_udp = parse_litehouse_toml(
+            "[run]\ncommand = [\"/app/sfu\"]\nport = 7880\nudp_ports = [7882, 7883]\n",
+        )
+        .unwrap();
+        let mut ports: Vec<_> = with_udp.exposed_ports().into_keys().collect();
+        ports.sort();
+        assert_eq!(ports, ["7880/tcp", "7882/udp", "7883/udp"]);
+
         for bad in [
+            "[run]\ncommand = [\"/app/x\"]\nport = 80\nudp_ports = [0]\n",
+            "[run]\ncommand = [\"/app/x\"]\nport = 80\nudp_ports = [70000]\n",
             "[run]\ncommand = []\nport = 80\n",
             "[run]\ncommand = [\"/bin/sh\"]\nport = 80\n",
             "[run]\ncommand = [\"/app/../bin/sh\"]\nport = 80\n",
@@ -718,6 +746,7 @@ mod tests {
                 port: 80,
                 base: None,
                 user: None,
+                udp_ports: vec![],
             },
             uploaded_at: at.into(),
         }

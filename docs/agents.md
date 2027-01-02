@@ -120,6 +120,7 @@ command = ["/app/myapp", "serve"]   # exec form; the program must be under /app/
 port = 8080                  # listens on 0.0.0.0
 # base = "gcr.io/distroless/cc-debian12"   # the default (glibc 2.36, CA certs, no shell)
 # user = "10001"             # default: the base image's (root on distroless)
+# udp_ports = [7882]         # rare: UDP ports published on the server as is
 ```
 
 - **Build a static binary.** For Rust: `rustup target add
@@ -133,6 +134,10 @@ port = 8080                  # listens on 0.0.0.0
   `out` next to the program.
 - Everything under "What the app must look like" applies except the
   Dockerfile: env vars come from `lh env`, data lives in `/data`.
+- **Raw ports (rare).** `udp_ports` does what `EXPOSE <port>/udp` does in a
+  Dockerfile. Extra TCP ports are opened with `lh env <app>
+  LITEHOUSE_PUBLISH_TCP_PORTS 7881`, as for any app. Two apps can't publish
+  the same port: the second one's deploy fails and rolls back.
 - The last 3 builds stay on the server and the last 10 in S3, so a
   rollback never rebuilds: `lh deploy <app> --image
   litehouse-artifact/<app>:<sha>`. `GET /api/apps/<app>/artifacts` lists
@@ -237,7 +242,7 @@ curl -fsSL https://raw.githubusercontent.com/danbruder/litehouse/main/install-cl
 | Uploads and large files in `$LITEHOUSE_BLOB_PATH` | Set to `/data/blobs`. Each file there is uploaded to S3 once, never re-uploaded. |
 | Objects in S3 via `$LITEHOUSE_STORAGE_URL` (optional) | When the server has S3 configured, the app can store objects in litehouse's bucket under its own namespace, without S3 credentials. See "Object storage" below. |
 | Fit in 256 MB of RAM | That's the default limit. Raise it with `lh env <app> LITEHOUSE_MEMORY_LIMIT_MB 512`. |
-| Raw TCP or UDP ports (rare) | Only for protocols that can't go through HTTPS, such as WebRTC media. `EXPOSE <port>/udp` publishes a UDP port on the server as is. TCP is opt-in: `lh env <app> LITEHOUSE_PUBLISH_TCP_PORTS 7881` (comma-separated), then `lh restart <app>`. These ports skip Caddy, HTTPS and the firewall. |
+| Raw TCP or UDP ports (rare) | Only for protocols that can't go through HTTPS, such as WebRTC media. `EXPOSE <port>/udp` publishes a UDP port on the server as is (without a Dockerfile: `udp_ports` in `litehouse.toml`). TCP is opt-in: `lh env <app> LITEHOUSE_PUBLISH_TCP_PORTS 7881` (comma-separated), then `lh restart <app>`. These ports skip Caddy, HTTPS and the firewall. |
 | Configuration through env vars | `lh env <app> KEY VALUE`, then `lh restart <app>`. Env changes apply to the next container start. |
 | App name is a DNS label | 1–63 lowercase letters, digits and hyphens. It becomes the subdomain. |
 
