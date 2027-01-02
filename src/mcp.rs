@@ -224,9 +224,10 @@ fn tool_definitions() -> Value {
           "inputSchema": { "type": "object", "properties": {} } },
         { "name": "run_backup", "description": "Trigger a backup run now and return the report.",
           "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "ship_access", "description": "Get a short-lived token that can only clone/push this app's litehouse git repo and upload/deploy its builds, plus the shell commands to install the lh CLI and ship from this machine with `lh ship` (no GitHub). Use it when you build and deploy from a cloud session.",
+        { "name": "ship_access", "description": "Get a short-lived token that can only clone/push this app's litehouse git repo and upload/deploy its builds, plus the shell commands to install the lh CLI and ship from this machine with `lh ship` (no GitHub). Use it when you build and deploy from a cloud session. Pass create: true to register a brand-new app first (no GitHub repo needed).",
           "inputSchema": { "type": "object", "properties": {
               "app_name": { "type": "string" },
+              "create": { "type": "boolean", "default": false, "description": "Create the app first if it doesn't exist (an app that ships with lh ship, no GitHub)" },
               "hours": { "type": "integer", "description": "Hours until the token expires (1-24, default 8)" } },
               "required": ["app_name"] } },
         { "name": "create_app", "description": "Register a new app and wire up its GitHub deploy workflow. Requires a GitHub token already available via $GITHUB_TOKEN, the gh CLI, or a prior `lh github login` (device-flow login cannot run through MCP).",
@@ -479,6 +480,16 @@ async fn call_tool(
         "ship_access" => {
             let app = required_str(args, "app_name")?;
             let hours = optional_u64(args, "hours");
+            let mut created = false;
+            if optional_bool(args, "create").unwrap_or(false) {
+                // The deploy token in the answer is dropped: a ship token
+                // does everything this session needs.
+                match api.create_app(&app, None, false).await {
+                    Ok(_) => created = true,
+                    Err(e) if e.to_string().contains("already exists") => {}
+                    Err(e) => return Err(e),
+                }
+            }
             let t = api.mint_ship_token(&app, hours).await?;
             let url = t
                 .server_url
@@ -486,6 +497,7 @@ async fn call_tool(
                 .unwrap_or_else(|| crate::commands::repo::server_root(config));
             Ok(serde_json::to_string_pretty(&json!({
                 "app": t.app,
+                "created": created,
                 "expires_at": t.expires_at,
                 "server_url": url,
                 "token": t.token,
